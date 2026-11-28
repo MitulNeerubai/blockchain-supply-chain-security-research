@@ -87,7 +87,7 @@ export default function Manufacturer() {
         name: f.name, batchNumber: f.batch, description: f.description,
         quantity: f.qty.toString(), createdAt: new Date().toISOString(), manufacturer: s.address,
       })
-      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp })
+      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256 })
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')
     }

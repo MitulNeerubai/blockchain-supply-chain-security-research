@@ -189,25 +189,104 @@ async function main() {
     console.log(`   #${id} ${prod.name} -> ${status}`);
   }
 
+  // ── 4. Split a product ──────────────────────────────────────────────────
+  console.log("\n4. Splitting a product...");
+  // Split 200 units off the Beef Brisket (last product still at MF, qty 180)
+  // Use the New York Strip instead (qty 400, still at MF)
+  const stripId = PRODUCTS.findIndex(p => p.batch === "PCR-2026-007");
+  const stripMf = mfWallets[PRODUCTS[stripId].mf];
+  const allIds = [];
+  for (let i = 1; i <= Number(await C("pt", root).totalProducts()); i++) allIds.push(i);
+  // Find the NY Strip product by batch
+  let stripProdId;
+  for (const pid of allIds) {
+    const p = await C("pt", root).getProduct(pid);
+    if (p.batchNumber === "PCR-2026-007") { stripProdId = pid; break; }
+  }
+  if (stripProdId) {
+    const splitTx = await (await C("pt", stripMf).splitProduct(stripProdId, 150)).wait();
+    const splitTopic = C("pt", root).interface.getEvent("ProductSplit").topicHash;
+    const splitLog = splitTx.logs.find(l => l.topics[0] === splitTopic);
+    const childId = splitLog ? C("pt", root).interface.parseLog(splitLog).args.childId : "?";
+    console.log(`   Split 150 units from #${stripProdId} -> child #${childId} (parent now 250, child 150)`);
+
+    // Ship the child portion to DT
+    const splitDt = dtWallets[0];
+    await (await C("pt", stripMf).shipTo(childId, splitDt.address)).wait();
+    await (await C("pt", splitDt).confirmReceipt(childId)).wait();
+    console.log(`   Shipped child #${childId} to distributor`);
+  }
+
+  // ── 5. Return a product (RT -> DT) ────────────────────────────────────
+  console.log("\n5. Returning a product...");
+  // Find the first delivered product (Angus Beef Ribeye)
+  let returnProdId;
+  for (const pid of allIds) {
+    const p = await C("pt", root).getProduct(pid);
+    if (p.batchNumber === "PCR-2026-001" && Number(p.status) === 2) { returnProdId = pid; break; }
+  }
+  if (returnProdId) {
+    const rt0 = rtWallets[0];
+    await (await C("pt", rt0).returnToSender(returnProdId, "Quality issue - discoloration noticed")).wait();
+    console.log(`   RT returned #${returnProdId} to distributor (reason: quality issue)`);
+
+    // DT accepts the return
+    const dt0 = dtWallets[0];
+    await (await C("pt", dt0).confirmReceipt(returnProdId)).wait();
+    console.log(`   DT accepted the return - product back in DT stock`);
+
+    // DT returns it to MF
+    await (await C("pt", dt0).returnToSender(returnProdId, "Returning to manufacturer per quality complaint")).wait();
+    console.log(`   DT returned #${returnProdId} to manufacturer`);
+  }
+
+  // ── 6. Delete a product (created by mistake) ─────────────────────────
+  console.log("\n6. Deleting a product (created by mistake)...");
+  const mf1 = mfWallets[1];
+  const delRc = await (await C("pt", mf1).createProduct("TEST DELETE - Wrong Entry", "", 1, "Created by mistake", "DEL-001", 15)).wait();
+  const delId = C("pt", mf1).interface.parseLog(delRc.logs.find(l => l.topics[0] === createdTopic)).args.id;
+  await (await C("pt", mf1).deleteProduct(delId)).wait();
+  console.log(`   Created and deleted #${delId} (TEST DELETE - Wrong Entry)`);
+
+  // ── 7. Licence request (apply flow) ───────────────────────────────────
+  console.log("\n7. Licence request flow...");
+  // Create a new distributor who applies to MF0
+  const applicantWallet = ethers.Wallet.createRandom().connect(provider);
+  if (needFund) {
+    await (await root.sendTransaction({ to: applicantWallet.address, value: ethers.parseEther(FUND) })).wait();
+  }
+  await (await C("did", applicantWallet).registerDID("Distributor", "KC Metro Cold Chain")).wait();
+  await (await C("cred", applicantWallet).requestLicence(mfWallets[0].address)).wait();
+  console.log(`   New distributor "KC Metro Cold Chain" applied to ${COMPANIES.mf[0].name} (pending)`);
+
   // ── Summary ────────────────────────────────────────────────────────────
   const totalProducts = Number(await C("pt", root).totalProducts());
   const totalCompanies = Number(await C("did", root).totalDIDs());
   const totalCreds = Number(await C("cred", root).totalCredentials());
+  const requests = await C("cred", root).getRequests(mfWallets[0].address);
 
   console.log("\n" + "=".repeat(50));
   console.log("DEMO DATA SEEDED");
   console.log("=".repeat(50));
-  console.log(`Companies: ${totalCompanies} (1 LG + ${mfWallets.length} MF + ${dtWallets.length} DT + ${rtWallets.length} RT)`);
+  console.log(`Companies: ${totalCompanies} (1 LG + ${mfWallets.length} MF + ${dtWallets.length} DT + ${rtWallets.length} RT + 1 applicant)`);
   console.log(`Licences:  ${totalCreds}`);
-  console.log(`Products:  ${totalProducts}`);
+  console.log(`Products:  ${totalProducts} (1 deleted)`);
+  console.log(`Pending requests: ${requests.length}`);
   console.log("");
   console.log("Product stages:");
-  console.log(`  At manufacturer:          ${PRODUCTS.filter(p => p.stage === "mf").length}`);
+  console.log(`  At manufacturer:          ${PRODUCTS.filter(p => p.stage === "mf").length} + 1 split child shipped`);
   console.log(`  In transit to distributor: ${PRODUCTS.filter(p => p.stage === "transit_dt").length}`);
-  console.log(`  At distributor:            ${PRODUCTS.filter(p => p.stage === "dt").length}`);
+  console.log(`  At distributor:            ${PRODUCTS.filter(p => p.stage === "dt").length} + 1 split child`);
   console.log(`  In transit to retailer:    ${PRODUCTS.filter(p => p.stage === "transit_rt").length}`);
-  console.log(`  Delivered to store:        ${PRODUCTS.filter(p => p.stage === "rt").length}`);
+  console.log(`  Delivered to store:        ${PRODUCTS.filter(p => p.stage === "rt").length - 1} (1 returned)`);
+  console.log(`  Returned (in transit to MF): 1`);
+  console.log(`  Deleted:                   1`);
   console.log("=".repeat(50));
+  console.log("\nExtra scenarios demonstrated:");
+  console.log("  - Product split (NY Strip 400 -> 250 + 150)");
+  console.log("  - Return chain (RT -> DT -> returning to MF)");
+  console.log("  - Product deletion (wrong entry)");
+  console.log("  - Licence application (pending approval)");
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

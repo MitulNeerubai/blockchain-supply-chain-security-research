@@ -184,6 +184,8 @@ function normRecord(r) {
 }
 
 function normProduct(p, last, parentId) {
+  let packagingLevel = null
+  try { const o = JSON.parse(p.ipfsCID); if (o?.pkg) packagingLevel = o.pkg } catch {}
   return {
     id: p.id.toString(),
     name: p.name,
@@ -199,6 +201,7 @@ function normProduct(p, last, parentId) {
     publicFields: Number(p.publicFields ?? 15),
     last: last && Number(last.timestamp) > 0 ? normRecord(last) : null,
     parent: parentId ? parentId.toString() : null,
+    packagingLevel,
   }
 }
 

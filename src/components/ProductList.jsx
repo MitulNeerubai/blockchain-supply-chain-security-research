@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { loadProducts, loadReclaimable, reader } from '../lib/chain'
+import { uploadJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
 import { KIND, fmtDate, sameAddr, short } from '../lib/format'
 import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
@@ -20,6 +21,7 @@ export function ProductItem({ p, actions, foot, warn }) {
             <StatusPill status={p.status} />
             {p.last?.kind === KIND.RETURN && p.status === 1 && <Pill tone="amber">Return</Pill>}
             {p.parent && <Pill tone="blue">Split from #{p.parent}</Pill>}
+            {p.packagingLevel && <Pill tone="gray">{p.packagingLevel}</Pill>}
           </div>
           <div className="item-meta">
             <span>📍 {locationOf(p, s?.address, d.name)}</span>
@@ -102,12 +104,15 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
   )
 }
 
+const PACKAGING_LEVELS = ['Pallet', 'Case', 'Box', 'Unit']
+
 /** Split a product into two (four-level packaging). Collapsible to reduce clutter. */
 export function SplitForm({ product, onSplit }) {
   const s = useSession()
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
   const [qty, setQty] = useState('')
+  const [pkg, setPkg] = useState('Box')
   const max = Number(product.quantity) - 1
   const n = Number(qty)
   const valid = n >= 1 && n <= max && Number.isInteger(n)
@@ -116,17 +121,33 @@ export function SplitForm({ product, onSplit }) {
     : ''
   const key = 'split:' + product.id
 
-  const split = () => run(key, () => s.write.pt.splitProduct(product.id, n), {
-    success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new product.`,
-    onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
-  })
+  async function split() {
+    let pointer = ''
+    try {
+      const ref = await uploadJSON(s.signer, {
+        type: 'packaging', packagingLevel: pkg,
+        parentId: Number(product.id), productName: product.name,
+        quantitySplit: n, parentQuantityBefore: Number(product.quantity),
+        batchNumber: product.batchNumber, manufacturer: product.manufacturer,
+        splitBy: s.address, splitAt: new Date().toISOString(),
+      })
+      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256, pkg })
+    } catch { /* IPFS is supplementary */ }
+    await run(key, () => s.write.pt['splitProduct(uint256,uint256,string)'](product.id, n, pointer), {
+      success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new ${pkg.toLowerCase()}${pointer ? ' with IPFS record' : ''}.`,
+      onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
+    })
+  }
 
-  if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split quantity</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
+  if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split / package</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
   return (
     <div className="split-form">
       <div className="ship-row">
-        <input className={`input${error ? ' invalid' : ''}`} type="number" min="1" max={max} step="1" placeholder={`Split off 1-${max} units`}
-          value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 200 }} />
+        <select className="select" value={pkg} onChange={e => setPkg(e.target.value)} style={{ maxWidth: 120 }}>
+          {PACKAGING_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+        </select>
+        <input className={`input${error ? ' invalid' : ''}`} type="number" min="1" max={max} step="1" placeholder={`1-${max} units`}
+          value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 150 }} />
         <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={split}>
           Split
         </Button>

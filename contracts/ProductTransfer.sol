@@ -219,11 +219,18 @@ contract ProductTransfer is ERC721 {
     }
 
     // ── Split (four-level packaging) ──────────────────────────────────────
-    /// @notice Split `qty` units off a product into a new child token. The
-    ///         child inherits the parent's name, batch, description and
-    ///         manufacturer. Only the current holder (with a valid licence)
-    ///         can split a product that is in stock.
+    /// @notice Split `qty` units off a product into a new child token.
+    ///         Inherits parent's name, batch, description and manufacturer.
     function splitProduct(uint256 productId, uint256 qty) external productExists(productId) returns (uint256 childId) {
+        return _splitProduct(productId, qty, "");
+    }
+
+    /// @notice Split with a custom IPFS CID for the child (packaging record).
+    function splitProduct(uint256 productId, uint256 qty, string calldata childIpfsCID) external productExists(productId) returns (uint256 childId) {
+        return _splitProduct(productId, qty, childIpfsCID);
+    }
+
+    function _splitProduct(uint256 productId, uint256 qty, string memory childCID) internal returns (uint256 childId) {
         Custody.Product storage p = _products[productId];
         require(p.currentHolder == msg.sender, "ProductTransfer: not current holder");
         require(p.status == Custody.Status.InStock, "ProductTransfer: not in stock");
@@ -236,7 +243,7 @@ contract ProductTransfer is ERC721 {
         _products[childId] = Custody.Product({
             id: childId,
             name: p.name,
-            ipfsCID: p.ipfsCID,
+            ipfsCID: bytes(childCID).length > 0 ? childCID : p.ipfsCID,
             manufacturer: p.manufacturer,
             currentHolder: msg.sender,
             pendingRecipient: address(0),

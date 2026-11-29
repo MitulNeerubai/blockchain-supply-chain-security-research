@@ -253,6 +253,13 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .tl-title { font-weight: 600; font-size: 13.5px; }
 .tl-meta { color: var(--text-2); font-size: 12.5px; }
 
+/* ── Apply banner (compact licence application) ──────────── */
+.apply-banner { padding: 12px 16px; }
+.apply-banner-head { display: flex; align-items: center; gap: 10px; }
+.apply-banner-icon { font-size: 18px; }
+.apply-banner-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.apply-banner-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); flex-wrap: wrap; }
+
 /* ── Licence card ─────────────────────────────────────────── */
 .licence { display: flex; gap: 16px; align-items: center; padding: 16px 20px; flex-wrap: wrap; }
 .licence-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; flex-shrink: 0; }

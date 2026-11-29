@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-11-29T18:39:56.233Z",
-  "deployBlock": 8170755,
+  "deployedAt": "2026-11-29T19:54:34.151Z",
+  "deployBlock": 8172994,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x38A4eCd87aBd1451a6F17Be976805f2bd14cCcd6",
+      "address": "0x7BCCD949c01786cb75282bb0ac6cFBb80aAaAEb9",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0x6Cd4d5cC483Cb177b5Fb7A984743d16b3e59cE86",
+      "address": "0x2E1B6d40684170c5A46C17F99A4Be24Ce3912EF5",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0xc963848C1C99b91aAf6dF27e1a6B9B5B4d4aE353",
+      "address": "0x08F66a6277feaEE405D9D0747A2Dc31779296e4B",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xFC4803A952160CaA0DBe0d781379d22f827410F4",
+      "address": "0xd3Bf3173667166303d8A6467AA8eA04da40722A8",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x9B98b8bF2F5369a902Ff1C25025c0f540c1C694b",
+      "address": "0x4007956BB93D5e04891254da77a037d0cB28d4E9",
       "abi": [
         {
           "inputs": [
@@ -1914,7 +1914,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0x00F77ed194923dfFAEAAAFDb25D0936bd538355F",
+      "address": "0x771D8dE0fa16f90a1E76bf9eBb03a9B0a23D670B",
       "abi": [
         {
           "inputs": [
@@ -3229,6 +3229,35 @@
         {
           "inputs": [
             {
+              "internalType": "uint256",
+              "name": "productId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "qty",
+              "type": "uint256"
+            },
+            {
+              "internalType": "string",
+              "name": "childIpfsCID",
+              "type": "string"
+            }
+          ],
+          "name": "splitProduct",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "childId",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
               "internalType": "bytes4",
               "name": "interfaceId",
               "type": "bytes4"
@@ -3317,7 +3346,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0xf5b945826Ae1C343deF3195B358cc906Dd473c3f",
+      "address": "0x783683dbC05F4E168887e1119C19066f45fAcDaf",
       "abi": [
         {
           "inputs": [

@@ -26,7 +26,7 @@ export default function LocalGovt() {
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
-      {tab === 'mf' && <LicencePanel standing={standing} />}
+      {tab === 'mf' && <LicencePanel standing={standing} onChange={requests.reload} />}
       {tab === 'tree' && <Card title="Trust hierarchy" subtitle="Everyone whose licence depends on yours is highlighted under your name."><TrustTree highlight={s.address} /></Card>}
       {tab === 'lookup' && <ProductLookup />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}

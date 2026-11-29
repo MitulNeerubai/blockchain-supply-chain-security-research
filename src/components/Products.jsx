@@ -191,6 +191,7 @@ export function ProductLookup() {
                 <div className="kv-item"><div className="kv-k">Location</div><div className="kv-v">{locationOf(p, s?.address, d.name)}</div></div>
                 {vis('quantity') && <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>}
                 {vis('batch') && p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
+                {p.packagingLevel && <div className="kv-item"><div className="kv-k">Packaging</div><div className="kv-v">{p.packagingLevel}</div></div>}
               </div>
               {vis('description') && p.description && <p className="muted">{p.description}</p>}
               {state.reclaim?.ok && (

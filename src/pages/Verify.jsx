@@ -81,6 +81,7 @@ export default function Verify({ productId }) {
                   {isPublic(p, 'created') && <div className="kv-item"><div className="kv-k">Created</div><div className="kv-v">{fmtDate(p.createdAt)}</div></div>}
                   {isPublic(p, 'quantity') && <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>}
                   {isPublic(p, 'batch') && p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
+                  {p.packagingLevel && <div className="kv-item"><div className="kv-k">Packaging</div><div className="kv-v">{p.packagingLevel}</div></div>}
                 </div>
                 {isPublic(p, 'description') && p.description && <p className="muted">{p.description}</p>}
                 {state.reclaim?.ok && (

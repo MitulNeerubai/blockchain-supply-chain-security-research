@@ -313,19 +313,26 @@ export function LicenceApply() {
   })
 
   return (
-    <Card title={`Apply for a ${licName}`} subtitle={`Send a request to a ${ROLE_LABEL[issuerRole]}; they approve it by issuing your licence.`}>
-      {data.loading ? <Loading>Loading {ROLE_LABEL[issuerRole].toLowerCase()}s…</Loading> : (
-        <div className="lic-list">
+    <div className="apply-banner card">
+      <div className="apply-banner-head">
+        <span className="apply-banner-icon">🪪</span>
+        <div className="grow">
+          <b>Apply for a {licName}</b>
+          <span className="muted small" style={{ marginLeft: 8 }}>Send a request to a {ROLE_LABEL[issuerRole]}</span>
+        </div>
+      </div>
+      {data.loading ? <Loading>Loading…</Loading> : (
+        <div className="apply-banner-list">
           {rows.map(x => (
-            <div className="lic-row" key={x.address}>
-              <Entity address={x.address} name={x.company} role={x.role} size={28} />
+            <div className="apply-banner-row" key={x.address}>
+              <Entity address={x.address} name={x.company} role={x.role} size={26} />
               {x.requested
-                ? <div className="row" style={{ gap: 8 }}><Pill tone="amber" dot>Applied</Pill><Button variant="ghost" size="sm" loading={busy === 'withdraw:' + x.address} disabled={!!busy} onClick={() => withdraw(x)}>Withdraw</Button></div>
+                ? <div className="row" style={{ gap: 6 }}><Pill tone="amber" dot>Applied</Pill><Button variant="ghost" size="sm" loading={busy === 'withdraw:' + x.address} disabled={!!busy} onClick={() => withdraw(x)}>Withdraw</Button></div>
                 : <Button size="sm" loading={busy === 'apply:' + x.address} disabled={!!busy} onClick={() => apply(x)}>Apply</Button>}
             </div>
           ))}
         </div>
       )}
-    </Card>
+    </div>
   )
 }

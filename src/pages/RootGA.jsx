@@ -84,10 +84,13 @@ export default function RootGA() {
             subtitle="Only you can add a Local Government. Each one licenses the Manufacturers of its region."
             bodyClass="tight"
             actions={
-              <div className="chips">
-                {[['all', 'All'], ['pending', `No licence yet (${count('pending')})`], ['licensed', 'Licensed'], ['revoked', 'Revoked']].map(([k, l]) => (
-                  <button key={k} className={`chip${filter === k ? ' active' : ''}`} onClick={() => setFilter(k)}>{l}</button>
-                ))}
+              <div className="row" style={{ gap: 8 }}>
+                <div className="chips">
+                  {[['all', 'All'], ['pending', `No licence yet (${count('pending')})`], ['licensed', 'Licensed'], ['revoked', 'Revoked']].map(([k, l]) => (
+                    <button key={k} className={`chip${filter === k ? ' active' : ''}`} onClick={() => setFilter(k)}>{l}</button>
+                  ))}
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => { d.refresh(); lgs.reload() }}>↻ Refresh</Button>
               </div>
             }
           >

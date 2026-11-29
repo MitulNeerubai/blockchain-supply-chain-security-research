@@ -99,47 +99,43 @@ export function GettingStarted({ role, facts, onGo, onShowWelcome }) {
   )
 }
 
-/** Full-width progress bar at the top of every dashboard (replaces the old sidebar). */
+/** Compact progress strip at the top of every dashboard. */
 export function GettingStartedBar({ role, facts, onGo, onShowWelcome, address, extra }) {
   const pr = progress(role, facts)
   const k = `sc_gsbar_${(address || '').toLowerCase()}`
+  const dismissKey = `sc_gsdismiss_${(address || '').toLowerCase()}`
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(k) === 'open' } catch { return false } })
+  const [dismissed, setDismissed] = useState(() => { try { return localStorage.getItem(dismissKey) === '1' } catch { return false } })
   const toggle = () => setOpen(v => { try { localStorage.setItem(k, v ? 'closed' : 'open') } catch { /* blocked */ } return !v })
   if (!pr.steps.length) return null
   const allDone = pr.done === pr.total
+  if (allDone && dismissed) return null
   const pct = Math.round((pr.done / Math.max(1, pr.total)) * 100)
   const next = pr.next >= 0 ? pr.steps[pr.next] : null
+  const goTo = tab => { onGo?.(tab); setTimeout(() => document.querySelector('.tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50) }
   return (
-    <section className={`card gs-bar${allDone ? ' done' : ''}`}>
-      <div className="gs-main">
-        <div className="gs-progress">
-          <div className="strong small">{allDone ? '🎉 All set' : 'Getting started'}</div>
-          <div className="progress"><span style={{ width: pct + '%' }} /></div>
-          <div className="faint tiny">{pr.done} of {pr.total} steps</div>
+    <section className={`gs-strip${allDone ? ' done' : ''}`}>
+      <div className="gs-strip-main">
+        <div className="gs-strip-left">
+          <span className="gs-strip-label">{allDone ? '✓ All set' : `${pr.done}/${pr.total}`}</span>
+          <div className="gs-strip-bar"><span style={{ width: pct + '%' }} /></div>
         </div>
-        <div className="gs-next grow">
-          {next ? <>
-            <div className="small"><span className="badge pill-blue">Next</span> <b>{next.title}</b></div>
-            <div className="faint small">{next.do}</div>
-          </> : <div className="small muted">Every setup step is done. Expand to see what each step did on-chain and your place in the trust chain.</div>}
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          {next?.tab && onGo && <Button size="sm" onClick={() => onGo(next.tab)}>Go →</Button>}
-          <Button variant="ghost" size="sm" onClick={toggle}>{open ? 'Hide steps ▴' : 'All steps ▾'}</Button>
+        {next && <span className="gs-strip-next"><b>{next.title}</b></span>}
+        <div className="gs-strip-actions">
+          {next?.tab && <Button size="sm" onClick={() => goTo(next.tab)}>Go</Button>}
+          <Button variant="ghost" size="sm" onClick={toggle}>{open ? '▴' : '▾'}</Button>
           {onShowWelcome && <button className="icon-btn gs-help" title="Show the welcome guide" onClick={onShowWelcome}>?</button>}
+          {allDone && <button className="icon-btn" title="Dismiss" onClick={() => { setDismissed(true); try { localStorage.setItem(dismissKey, '1') } catch {} }}>✕</button>}
         </div>
       </div>
       {open && (
-        <div className="gs-detail">
-          <ol className="gs-steps">
+        <div className="gs-strip-detail">
+          <ol className="gs-strip-steps">
             {pr.steps.map((s, i) => (
-              <li key={s.id} className={`onb-item${s.isDone ? ' done' : ''}${i === pr.next ? ' next' : ''}`}>
-                <span className="onb-num">{s.isDone ? '✓' : i + 1}</span>
-                <div className="grow">
-                  <div className="onb-title">{s.title}{s.optional && <span className="faint small"> · optional</span>}</div>
-                  <StepBody s={s} />
-                  {s.tab && !s.isDone && onGo && <Button size="sm" variant="secondary" style={{ marginTop: 8 }} onClick={() => onGo(s.tab)}>Go →</Button>}
-                </div>
+              <li key={s.id} className={`gs-strip-step${s.isDone ? ' done' : ''}`}>
+                <span className="gs-strip-num">{s.isDone ? '✓' : i + 1}</span>
+                <span className="grow">{s.title}</span>
+                {s.tab && !s.isDone && onGo && <Button size="sm" variant="ghost" onClick={() => goTo(s.tab)}>Go</Button>}
               </li>
             ))}
           </ol>

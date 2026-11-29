@@ -224,7 +224,7 @@ export default function Manufacturer() {
         </Card>
       )}
 
-      {tab === 'partners' && <LicencePanel standing={standing} onChange={partners.reload} />}
+      {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}
       {tab === 'lookup' && <ProductLookup />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
       {modals}

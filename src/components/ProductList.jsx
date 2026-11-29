@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { loadProducts, loadReclaimable, reader } from '../lib/chain'
-import { uploadJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
 import { KIND, fmtDate, sameAddr, short } from '../lib/format'
 import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
@@ -82,21 +81,10 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
   const [to, setTo] = useState('')
   const key = 'ship:' + product.id
 
-  async function ship() {
-    let ipfs = false
-    try {
-      await uploadJSON(s.signer, {
-        type: 'shipment', productId: Number(product.id), productName: product.name,
-        from: s.address, to, quantity: product.quantity.toString(),
-        batchNumber: product.batchNumber, shippedAt: new Date().toISOString(),
-      })
-      ipfs = true
-    } catch { /* IPFS is supplementary - shipment proceeds without it */ }
-    await run(key, () => s.write.pt.shipTo(product.id, to), {
-      success: `Shipped "${product.name}" to ${d.name(to)}${ipfs ? ' with IPFS record' : ''}.`,
-      onDone: onShipped,
-    })
-  }
+  const ship = () => run(key, () => s.write.pt.shipTo(product.id, to), {
+    success: `Shipped "${product.name}" to ${d.name(to)}.`,
+    onDone: onShipped,
+  })
 
   if (!partners.length) {
     return <span className="small muted">No active {partnerLabel.toLowerCase()}s licensed by you yet - license one in the {partnerLabel}s tab to ship.</span>
@@ -128,22 +116,10 @@ export function SplitForm({ product, onSplit }) {
     : ''
   const key = 'split:' + product.id
 
-  async function split() {
-    let ipfs = false
-    try {
-      await uploadJSON(s.signer, {
-        type: 'split', parentId: Number(product.id), productName: product.name,
-        quantitySplit: n, parentQuantityBefore: Number(product.quantity),
-        splitBy: s.address, batchNumber: product.batchNumber,
-        manufacturer: product.manufacturer, splitAt: new Date().toISOString(),
-      })
-      ipfs = true
-    } catch { /* IPFS is supplementary */ }
-    await run(key, () => s.write.pt.splitProduct(product.id, n), {
-      success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new product${ipfs ? ' with IPFS record' : ''}.`,
-      onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
-    })
-  }
+  const split = () => run(key, () => s.write.pt.splitProduct(product.id, n), {
+    success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new product.`,
+    onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
+  })
 
   if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split quantity</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
   return (
@@ -221,22 +197,10 @@ export function useReturn(onDone) {
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={() => setTarget(null)}>Cancel</Button>
           <Button disabled={!clean} loading={busy === 'return'}
-            onClick={async () => {
-              let ipfs = false
-              try {
-                await uploadJSON(s.signer, {
-                  type: 'return', productId: Number(target.p.id), productName: target.p.name,
-                  from: s.address, to: target.to, reason: clean,
-                  quantity: target.p.quantity.toString(), batchNumber: target.p.batchNumber,
-                  returnedAt: new Date().toISOString(),
-                })
-                ipfs = true
-              } catch { /* IPFS is supplementary */ }
-              await run('return', () => s.write.pt.returnToSender(target.p.id, clean), {
-                success: `Return of "${target.p.name}" sent to ${d.name(target.to)}${ipfs ? ' with IPFS record' : ''}.`,
-                onDone: async () => { setTarget(null); await onDone?.() },
-              })
-            }}>↩ Send back</Button>
+            onClick={() => run('return', () => s.write.pt.returnToSender(target.p.id, clean), {
+              success: `Return of "${target.p.name}" sent to ${d.name(target.to)}.`,
+              onDone: async () => { setTarget(null); await onDone?.() },
+            })}>↩ Send back</Button>
         </div>
       </div>
     </Modal>

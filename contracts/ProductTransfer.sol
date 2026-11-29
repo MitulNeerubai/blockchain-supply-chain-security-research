@@ -100,7 +100,19 @@ contract ProductTransfer is ERC721 {
     function deleteProduct(uint256 productId) external productExists(productId) {
         Custody.Product storage p = _products[productId];
         Custody.checkDelete(p, _history[productId], msg.sender);
-        delete _batchUsedBy[msg.sender][Custody.batchKey(p.batchNumber)];   // batch number can be reused
+
+        // Only free the batch mapping if this product owns it (split children share their parent's batch)
+        bytes32 bk = Custody.batchKey(p.batchNumber);
+        if (_batchUsedBy[msg.sender][bk] == productId) {
+            delete _batchUsedBy[msg.sender][bk];
+        }
+
+        // Restore quantity to parent when deleting a split child
+        uint256 parentId = _parentOf[productId];
+        if (parentId != 0 && _products[parentId].id != 0) {
+            _products[parentId].quantity += p.quantity;
+        }
+
         p.status        = Custody.Status.Deleted;
         p.currentHolder = address(0);
         _burn(productId);

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { loadProducts, loadReclaimable, reader } from '../lib/chain'
+import { uploadJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
 import { KIND, fmtDate, sameAddr, short } from '../lib/format'
 import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
@@ -80,6 +81,23 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
   const { run, busy } = useTx()
   const [to, setTo] = useState('')
   const key = 'ship:' + product.id
+
+  async function ship() {
+    let ipfs = false
+    try {
+      await uploadJSON(s.signer, {
+        type: 'shipment', productId: Number(product.id), productName: product.name,
+        from: s.address, to, quantity: product.quantity.toString(),
+        batchNumber: product.batchNumber, shippedAt: new Date().toISOString(),
+      })
+      ipfs = true
+    } catch { /* IPFS is supplementary - shipment proceeds without it */ }
+    await run(key, () => s.write.pt.shipTo(product.id, to), {
+      success: `Shipped "${product.name}" to ${d.name(to)}${ipfs ? ' with IPFS record' : ''}.`,
+      onDone: onShipped,
+    })
+  }
+
   if (!partners.length) {
     return <span className="small muted">No active {partnerLabel.toLowerCase()}s licensed by you yet - license one in the {partnerLabel}s tab to ship.</span>
   }
@@ -89,8 +107,7 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
         <option value="">Ship to {partnerLabel.toLowerCase()}…</option>
         {partners.map(c => <option key={c.holder} value={c.holder}>{d.name(c.holder)} - {short(c.holder)}</option>)}
       </select>
-      <Button variant="success" disabled={!to || !!busy} loading={busy === key}
-        onClick={() => run(key, () => s.write.pt.shipTo(product.id, to), { success: `Shipped “${product.name}” to ${d.name(to)}.`, onDone: onShipped })}>
+      <Button variant="success" disabled={!to || !!busy} loading={busy === key} onClick={ship}>
         Ship →
       </Button>
     </div>
@@ -110,17 +127,31 @@ export function SplitForm({ product, onSplit }) {
     ? (n > max ? `Max ${max} (product has ${product.quantity} units)` : n < 1 ? 'Enter at least 1' : !Number.isInteger(n) ? 'Whole numbers only' : '')
     : ''
   const key = 'split:' + product.id
+
+  async function split() {
+    let ipfs = false
+    try {
+      await uploadJSON(s.signer, {
+        type: 'split', parentId: Number(product.id), productName: product.name,
+        quantitySplit: n, parentQuantityBefore: Number(product.quantity),
+        splitBy: s.address, batchNumber: product.batchNumber,
+        manufacturer: product.manufacturer, splitAt: new Date().toISOString(),
+      })
+      ipfs = true
+    } catch { /* IPFS is supplementary */ }
+    await run(key, () => s.write.pt.splitProduct(product.id, n), {
+      success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new product${ipfs ? ' with IPFS record' : ''}.`,
+      onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
+    })
+  }
+
   if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split quantity</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
   return (
     <div className="split-form">
       <div className="ship-row">
         <input className={`input${error ? ' invalid' : ''}`} type="number" min="1" max={max} step="1" placeholder={`Split off 1-${max} units`}
           value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 200 }} />
-        <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key}
-          onClick={() => run(key, () => s.write.pt.splitProduct(product.id, n), {
-            success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new product.`,
-            onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
-          })}>
+        <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={split}>
           Split
         </Button>
         <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setQty('') }}>Cancel</Button>
@@ -190,10 +221,22 @@ export function useReturn(onDone) {
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={() => setTarget(null)}>Cancel</Button>
           <Button disabled={!clean} loading={busy === 'return'}
-            onClick={() => run('return', () => s.write.pt.returnToSender(target.p.id, clean), {
-              success: `Return of “${target.p.name}” sent to ${d.name(target.to)}.`,
-              onDone: async () => { setTarget(null); await onDone?.() },
-            })}>↩ Send back</Button>
+            onClick={async () => {
+              let ipfs = false
+              try {
+                await uploadJSON(s.signer, {
+                  type: 'return', productId: Number(target.p.id), productName: target.p.name,
+                  from: s.address, to: target.to, reason: clean,
+                  quantity: target.p.quantity.toString(), batchNumber: target.p.batchNumber,
+                  returnedAt: new Date().toISOString(),
+                })
+                ipfs = true
+              } catch { /* IPFS is supplementary */ }
+              await run('return', () => s.write.pt.returnToSender(target.p.id, clean), {
+                success: `Return of "${target.p.name}" sent to ${d.name(target.to)}${ipfs ? ' with IPFS record' : ''}.`,
+                onDone: async () => { setTarget(null); await onDone?.() },
+              })
+            }}>↩ Send back</Button>
         </div>
       </div>
     </Modal>
@@ -214,14 +257,14 @@ export function useDelete(onDone) {
   const modal = p && (
     <Modal title="Delete product?" onClose={() => setP(null)} width={460}>
       <div className="stack">
-        <Alert type="warning" title={`“${p.name}” #${p.id}`}>
+        <Alert type="warning" title={`"${p.name}" #${p.id}`}>
           This permanently removes the product token. Its record stays on-chain marked <b>Deleted</b> (blockchains never forget),
           but it can no longer be shipped. Only possible because it never left your stock.
         </Alert>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={() => setP(null)}>Keep it</Button>
           <Button variant="danger" loading={busy === 'delete'}
-            onClick={() => run('delete', () => s.write.pt.deleteProduct(p.id), { success: `Deleted “${p.name}”.`, onDone: async () => { setP(null); await onDone?.() } })}>
+            onClick={() => run('delete', () => s.write.pt.deleteProduct(p.id), { success: `Deleted "${p.name}".`, onDone: async () => { setP(null); await onDone?.() } })}>
             Delete permanently
           </Button>
         </div>
@@ -298,7 +341,7 @@ export function IncomingList({ incoming, onAccepted, emptyText, groupKey, groupT
       {buttons(p)}
       <Button variant="success" size="sm" disabled={!!busy} loading={busy === 'accept:' + p.id}
         onClick={() => run('accept:' + p.id, () => s.write.pt.confirmReceipt(p.id), {
-          success: p.last?.kind === KIND.RETURN ? `Return of “${p.name}” accepted from ${d.name(p.holder)}.` : `Received “${p.name}” from ${d.name(p.holder)}.`,
+          success: p.last?.kind === KIND.RETURN ? `Return of "${p.name}" accepted from ${d.name(p.holder)}.` : `Received "${p.name}" from ${d.name(p.holder)}.`,
           onDone: onAccepted,
         })}>
         ✓ {p.last?.kind === KIND.RETURN ? 'Accept return' : 'Accept shipment'}

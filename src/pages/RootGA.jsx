@@ -21,6 +21,7 @@ export default function RootGA() {
   const { run, busy } = useTx()
   const [tab, setTab] = useState('lg')
   const [filter, setFilter] = useState('all')
+  const [lgSearch, setLgSearch] = useState('')
   const [xfer, setXfer] = useState(null)       // LG whose licences are being transferred
   const [confirmRevoke, setConfirmRevoke] = useState(null)
 
@@ -37,7 +38,7 @@ export default function RootGA() {
   const totals = useLoad(async () => Number(await reader().pt.totalProducts()), [])
   const log = useLoad(() => (tab === 'audit' ? loadAuditLog(100) : Promise.resolve(null)), [tab])
 
-  const rows = (lgs.data || []).filter(x => filter === 'all' || x.state === filter)
+  const rows = (lgs.data || []).filter(x => filter === 'all' || x.state === filter).filter(x => !lgSearch.trim() || (x.company || '').toLowerCase().includes(lgSearch.toLowerCase()) || (x.region || '').toLowerCase().includes(lgSearch.toLowerCase()))
   const count = st => (lgs.data || []).filter(x => x.state === st).length
   const all = [...d.dir.values()]
 
@@ -94,6 +95,7 @@ export default function RootGA() {
               </div>
             }
           >
+            {(lgs.data || []).length > 2 && <div style={{ padding: '0 16px 8px' }}><input className="input" placeholder="Search by name or region..." value={lgSearch} onChange={e => setLgSearch(e.target.value)} /></div>}
             {lgs.loading ? <Loading /> : lgs.error ? <div className="card-body"><Alert type="error">{lgs.error}</Alert></div>
               : !rows.length ? <Empty icon="🏢" title={filter === 'all' ? 'No Local Governments yet' : 'Nothing here'}>Add the first one with the form above: its wallet address, name and region.</Empty>
               : (

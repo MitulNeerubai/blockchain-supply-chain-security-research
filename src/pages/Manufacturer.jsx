@@ -29,6 +29,7 @@ export default function Manufacturer() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('products')
   const [filter, setFilter] = useState('all')
+  const [prodSearch, setProdSearch] = useState('')
   const [form, setForm] = useState(EMPTY_FORM)
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(false)
@@ -321,10 +322,12 @@ export default function Manufacturer() {
                   ['all', 'All', groups.all.length], ['stock', 'In stock', groups.stock.length], ['transit', 'In transit', groups.transit.length], ['returning', 'Returning', groups.returning.length],
                   ['downstream', 'At distributor', groups.downstream.length], ['delivered', 'Delivered', groups.delivered.length], ['deleted', 'Deleted', groups.deleted.length],
                 ]} />
+                {shown && shown.length > 2 && <input className="input" style={{ marginTop: 8 }} placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} />}
               </div>
-              {products.loading ? <Loading /> : products.error ? <Alert type="error">{products.error}</Alert>
-                : !shown.length ? <Empty icon="📦" title={list.length ? 'Nothing in this view' : 'No products yet'}>{list.length ? 'Try another filter.' : 'Create your first product on the left.'}</Empty>
-                : shown.map(p => (
+              {(() => { const filtered = prodSearch.trim() ? (shown || []).filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : shown; return (
+              products.loading ? <Loading /> : products.error ? <Alert type="error">{products.error}</Alert>
+                : !filtered.length ? <Empty icon="📦" title={list.length ? 'Nothing in this view' : 'No products yet'}>{list.length ? (prodSearch.trim() ? 'No matches.' : 'Try another filter.') : 'Create your first product on the left.'}</Empty>
+                : filtered.map(p => (
                   <ProductItem key={p.id} p={p} actions={actionsFor(p)}
                     warn={rc.data?.[p.id]?.ok ? rc.data[p.id].reason : null}
                     foot={p.status === 0 && mine(p) && (
@@ -333,7 +336,7 @@ export default function Manufacturer() {
                         {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
                       </div>
                     )} />
-                ))}
+                ))) })}
             </Card>
           </div>
         </div>

@@ -24,6 +24,7 @@ export default function Distributor() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('incoming')
   const [filter, setFilter] = useState('all')
+  const [prodSearch, setProdSearch] = useState('')
 
   const held = useLoad(async () => loadProducts(await reader().pt.getHolderProducts(s.address)), [s.address])
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
@@ -159,10 +160,12 @@ export default function Distributor() {
               <FilterChips value={filter} onChange={setFilter} options={[
                 ['all', 'All', groups.all.length], ['stock', 'In stock', groups.stock.length], ['transit', 'In transit', groups.transit.length], ['returning', 'Returning', groups.returning.length], ['retail', 'At retailers', groups.retail.length],
               ]} />
+              {shown && shown.length > 2 && <input className="input" style={{ marginTop: 8 }} placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} />}
             </div>
-            {held.loading ? <Loading /> : held.error ? <Alert type="error">{held.error}</Alert>
-              : !shown.length ? <Empty icon="📦" title="Nothing here yet">Accepted shipments appear in your inventory, grouped by manufacturer.</Empty>
-              : mfBoxes.map(([k, items]) => {
+            {(() => { const filtered = prodSearch.trim() ? (shown || []).filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : shown; const filteredBoxes = groupBy(filtered, p => p.manufacturer); return (
+            held.loading ? <Loading /> : held.error ? <Alert type="error">{held.error}</Alert>
+              : !filtered.length ? <Empty icon="📦" title="Nothing here yet">{prodSearch.trim() ? 'No matches.' : 'Accepted shipments appear in your inventory, grouped by manufacturer.'}</Empty>
+              : filteredBoxes.map(([k, items]) => {
                 const mf = items[0].manufacturer
                 const lic = licFrom(mf)
                 const ok = lic?.active
@@ -178,7 +181,8 @@ export default function Distributor() {
                     {subGroups(items).map(([dk, sub]) => renderSub(dk, sub, mf))}
                   </GroupBox>
                 )
-              })}
+              }))
+            })}
           </Card>
         </div>
       )}

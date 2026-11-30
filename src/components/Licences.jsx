@@ -196,6 +196,7 @@ export function LicencePanel({ standing, onChange }) {
 
   const rows = issued.data || []
   const activeCount = rows.filter(r => r.status === 'active').length
+  const [licSearch, setLicSearch] = useState('')
 
   return (
     <div className="stack">
@@ -247,11 +248,13 @@ export function LicencePanel({ standing, onChange }) {
         {issued.loading ? <Loading /> : issued.error ? <div className="card-body"><Alert type="error">{issued.error}</Alert></div>
           : !rows.length ? <Empty icon="🪪" title="No licences issued yet">Licences you issue will appear here.</Empty>
           : (
+            <>
+            {rows.length > 2 && <div style={{ padding: '0 16px 8px' }}><input className="input" placeholder="Search by company name..." value={licSearch} onChange={e => setLicSearch(e.target.value)} /></div>}
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Company</th><th>Licence</th><th>Issued</th><th>Expires</th><th>Status</th><th /></tr></thead>
                 <tbody>
-                  {rows.map(c => {
+                  {rows.filter(c => { if (!licSearch.trim()) return true; const who = d.get(c.holder); return (who?.company || '').toLowerCase().includes(licSearch.toLowerCase()) }).map(c => {
                     const who = d.get(c.holder)
                     return (
                       <tr key={c.id}>
@@ -271,6 +274,7 @@ export function LicencePanel({ standing, onChange }) {
                 </tbody>
               </table>
             </div>
+            </>
           )}
       </Card>
     </div>

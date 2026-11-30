@@ -22,6 +22,7 @@ export default function Retailer() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('incoming')
   const [audits, setAudits] = useState({})
+  const [prodSearch, setProdSearch] = useState('')
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
   const list = inv.data || []
@@ -78,9 +79,11 @@ export default function Retailer() {
 
       {tab === 'inventory' && (
         <Card title="In store" subtitle="Verify each product's full chain of custody, share its QR code with customers, or return it to the distributor." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
-          {inv.loading ? <Loading /> : inv.error ? <Alert type="error">{inv.error}</Alert>
-            : !inStore.length && !returning.length ? <Empty icon="🏪" title="No products in store">Accepted shipments appear here.</Empty>
-            : groupBy([...inStore, ...returning], distributorOf).map(([k, items]) => {
+          {(inStore.length + returning.length) > 2 && <div style={{ marginBottom: 14 }}><input className="input" placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} /></div>}
+          {(() => { const allStore = [...inStore, ...returning]; const filtered = prodSearch.trim() ? allStore.filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : allStore; return (
+          inv.loading ? <Loading /> : inv.error ? <Alert type="error">{inv.error}</Alert>
+            : !filtered.length ? <Empty icon="🏪" title={allStore.length ? 'No matches' : 'No products in store'}>{allStore.length ? 'Try a different search.' : 'Accepted shipments appear here.'}</Empty>
+            : groupBy(filtered, distributorOf).map(([k, items]) => {
               const dt = distributorOf(items[0])
               return (
                 <GroupBox key={k} address={dt} title="Distributor" count={items.length} extra={<PairPill issuer={dt} holder={s.address} />}>
@@ -116,7 +119,8 @@ export default function Retailer() {
                   })}
                 </GroupBox>
               )
-            })}
+            }))
+          })}
         </Card>
       )}
 

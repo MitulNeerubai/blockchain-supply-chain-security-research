@@ -69,6 +69,12 @@ export function RecordModal({ product, onClose }) {
           </>
         ) : (
           <div className="stack" style={{ gap: 10 }}>
+            {data.expiryDate && new Date(data.expiryDate) < new Date() && (
+              <Alert type="error">
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>This product has expired</div>
+                <div>Expiry date was {data.expiryDate}. This product should be returned to the supplier or removed from shelves.</div>
+              </Alert>
+            )}
             <IPFSRecordView data={data} />
             <p className="faint small">Decrypted locally from IPFS {isHybrid ? '(hybrid encryption)' : ''} · CID {ref.cid}</p>
           </div>

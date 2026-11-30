@@ -37,6 +37,8 @@ contract ProductTransfer is ERC721 {
     mapping(address => mapping(bytes32 => uint256)) private _batchUsedBy;
     /// Four-level packaging: child → parent link for split products.
     mapping(uint256 => uint256)   private _parentOf;
+    /// parent → count of active (non-deleted) split children.
+    mapping(uint256 => uint256) private _activeChildCount;
 
     event ProductCreated(uint256 indexed id, address indexed manufacturer, string name);
     event ProductDeleted(uint256 indexed id, address indexed manufacturer);
@@ -102,6 +104,9 @@ contract ProductTransfer is ERC721 {
         Custody.Product storage p = _products[productId];
         Custody.checkDelete(p, _history[productId], msg.sender);
 
+        // Block deleting a parent that still has active split children
+        require(_activeChildCount[productId] == 0, "ProductTransfer: delete split children first");
+
         // Only free the batch mapping if this product owns it (split children share their parent's batch)
         bytes32 bk = Custody.batchKey(p.batchNumber);
         if (_batchUsedBy[msg.sender][bk] == productId) {
@@ -112,6 +117,7 @@ contract ProductTransfer is ERC721 {
         uint256 parentId = _parentOf[productId];
         if (parentId != 0 && _products[parentId].id != 0) {
             _products[parentId].quantity += p.quantity;
+            _activeChildCount[parentId]--;
         }
 
         p.status        = Custody.Status.Deleted;
@@ -257,6 +263,7 @@ contract ProductTransfer is ERC721 {
         });
 
         _parentOf[childId] = productId;
+        _activeChildCount[productId]++;
         _manufacturerProducts[p.manufacturer].push(childId);
         _indexHolder(msg.sender, childId);
         _mint(msg.sender, childId);

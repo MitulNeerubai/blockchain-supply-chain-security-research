@@ -28,7 +28,8 @@ async function main() {
 
   const deploy = async (name, ...args) => {
     const opts = name === "ProductTransfer" ? { libraries: { Custody: custodyAddr } } : {};
-    const c = await (await ethers.getContractFactory(name, opts)).deploy(...args);
+    const factory = await ethers.getContractFactory(name, opts);
+    const c = await factory.deploy(...args);
     await c.waitForDeployment();
     const addr = await c.getAddress();
     console.log(`✅ ${name.padEnd(19)} ${addr}`);

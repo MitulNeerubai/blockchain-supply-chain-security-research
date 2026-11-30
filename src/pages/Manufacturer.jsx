@@ -33,7 +33,7 @@ export default function Manufacturer() {
   const [form, setForm] = useState(EMPTY_FORM)
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(false)
-  const [showForm, setShowForm] = useState(true)
+  const [showForm, setShowForm] = useState(false)
   const [showIpfs, setShowIpfs] = useState(false)
   const [ipfsWarn, setIpfsWarn] = useState('')
 
@@ -49,7 +49,7 @@ export default function Manufacturer() {
     returning: list.filter(isReturn),
     downstream: list.filter(p => p.status === 0 && !mine(p)),
     delivered: list.filter(p => p.status === 2),
-    deleted: list.filter(p => p.status === 3),
+    deleted: list.filter(p => p.status === 3 && !p.parent),
   }
   const shown = groups[filter]
   const canCreate = standing.data?.ok

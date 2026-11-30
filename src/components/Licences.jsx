@@ -197,6 +197,32 @@ export function LicencePanel({ standing, onChange }) {
   const rows = issued.data || []
   const activeCount = rows.filter(r => r.status === 'active').length
   const [licSearch, setLicSearch] = useState('')
+  const [extendId, setExtendId] = useState(null)
+  const [extendDays, setExtendDays] = useState('365')
+
+  async function extend(c) {
+    const n = Number(extendDays)
+    if (!(n >= 1 && n <= 3650)) return
+    const expires = BigInt(nowSec() + n * DAY)
+    const company = d.name(c.holder)
+    const needsRevoke = c.status === 'active'
+    if (needsRevoke) {
+      await run('revoke:' + c.id, () => s.write.cred.revokeCredential(c.id), {
+        success: `Revoking old licence for ${company}...`,
+        onDone: async () => {
+          await run('reissue:' + c.holder, () => s.write.cred.issueCredential(c.holder, expires), {
+            success: `Licence for ${company} extended by ${n} days.`,
+            onDone: async () => { setExtendId(null); await Promise.all([issued.reload(), candidates.reload()]); onChange?.() },
+          })
+        },
+      })
+    } else {
+      await run('reissue:' + c.holder, () => s.write.cred.issueCredential(c.holder, expires), {
+        success: `Licence for ${company} renewed for ${n} days.`,
+        onDone: async () => { setExtendId(null); await Promise.all([issued.reload(), candidates.reload()]); onChange?.() },
+      })
+    }
+  }
 
   return (
     <div className="stack">
@@ -249,7 +275,7 @@ export function LicencePanel({ standing, onChange }) {
           : !rows.length ? <Empty icon="🪪" title="No licences issued yet">Licences you issue will appear here.</Empty>
           : (
             <>
-            {rows.length > 2 && <div style={{ padding: '0 16px 8px' }}><input className="input" placeholder="Search by company name..." value={licSearch} onChange={e => setLicSearch(e.target.value)} /></div>}
+            {rows.length > 0 && <div style={{ padding: '0 16px 8px' }}><input className="input" placeholder="Search by company name..." value={licSearch} onChange={e => setLicSearch(e.target.value)} /></div>}
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Company</th><th>Licence</th><th>Issued</th><th>Expires</th><th>Status</th><th /></tr></thead>
@@ -264,8 +290,23 @@ export function LicencePanel({ standing, onChange }) {
                         <td className="nowrap">{fmtDate(c.expiresAt)}</td>
                         <td><CredPill status={c.status} /></td>
                         <td style={{ textAlign: 'right' }}>
-                          {!c.revoked && (
-                            <Button variant="danger" size="sm" loading={busy === 'revoke:' + c.id} disabled={!!busy} onClick={() => revoke(c)}>Revoke</Button>
+                          <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                            {(c.status === 'active' || c.status === 'expired') && (
+                              <Button size="sm" disabled={!!busy} onClick={() => { setExtendId(extendId === c.id ? null : c.id); setExtendDays('365') }}>
+                                {c.status === 'expired' ? 'Renew' : 'Extend'}
+                              </Button>
+                            )}
+                            {!c.revoked && (
+                              <Button variant="danger" size="sm" loading={busy === 'revoke:' + c.id} disabled={!!busy} onClick={() => revoke(c)}>Revoke</Button>
+                            )}
+                          </div>
+                          {extendId === c.id && (
+                            <div className="row" style={{ gap: 6, marginTop: 6, justifyContent: 'flex-end' }}>
+                              <input className="input" type="number" min="1" max="3650" value={extendDays} onChange={e => setExtendDays(e.target.value)} style={{ width: 80 }} />
+                              <span className="faint small">days</span>
+                              <Button size="sm" loading={busy === 'revoke:' + c.id || busy === 'reissue:' + c.holder} disabled={!!busy || !(Number(extendDays) >= 1)} onClick={() => extend(c)}>Confirm</Button>
+                              <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setExtendId(null)}>Cancel</Button>
+                            </div>
                           )}
                         </td>
                       </tr>

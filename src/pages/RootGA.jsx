@@ -77,7 +77,7 @@ export default function RootGA() {
 
       {tab === 'lg' && (
         <div className="stack">
-          <AddLocalGovt onAdded={lgs.reload} />
+          <AddLocalGovt onAdded={async () => { await d.refresh(); lgs.reload() }} />
 
           <Card
             title="Local Governments"

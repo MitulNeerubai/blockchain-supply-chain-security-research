@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-11-30T02:24:03.867Z",
-  "deployBlock": 8184679,
+  "deployedAt": "2026-11-30T20:00:03.310Z",
+  "deployBlock": 8216359,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x26C8261EB5c7D2577eb74866F840C62f1CbDC696",
+      "address": "0xf118746aC4c6AB3b5BF39096A90E8f7aB3945650",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xE37E84f0890Ed4fC73603a99406e5EF5394b4F8c",
+      "address": "0xA5AeDb3a6dd0c38E700f7A14627e222FfFA14325",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x21a2247832244EdF7De4a799a408bacE08cAB07B",
+      "address": "0x9eC13a9B6b9C0f197254EeFfC5cf4Db4c2F22C16",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xBA4F42E0aDEB36f027a534facdCC30C4e08c9739",
+      "address": "0xF41D7104F04372a720F3BCDBc2959acF9Fba297D",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x6EC910063911190CabBC8CEA0f7281ab116Ae6DD",
+      "address": "0x09182943689E9279fbF07335Ff50f2f1b4587150",
       "abi": [
         {
           "inputs": [
@@ -1914,7 +1914,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0x218C1D4a42A9ecFe60443ADe34aE8dC61F1F450d",
+      "address": "0x6AfeAf75431A99099B3AedA19C78E4d012248033",
       "abi": [
         {
           "inputs": [
@@ -3378,7 +3378,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0xf5CC308E9880d523DB3114DB3EDF3626C9924da9",
+      "address": "0x3E8B726F82106258bdA54B85d1B6552d4b575720",
       "abi": [
         {
           "inputs": [
@@ -3543,6 +3543,172 @@
             }
           ],
           "stateMutability": "view",
+          "type": "function"
+        }
+      ]
+    },
+    "ks": {
+      "name": "KeyStore",
+      "address": "0x7a578602AA586c193f37cEF6B9036F933a9Ba6b4",
+      "abi": [
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "user",
+              "type": "address"
+            }
+          ],
+          "name": "EncPubKeySet",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "cidHash",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "grantor",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "recipient",
+              "type": "address"
+            }
+          ],
+          "name": "KeyGranted",
+          "type": "event"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "user",
+              "type": "address"
+            }
+          ],
+          "name": "getEncPubKey",
+          "outputs": [
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "cidHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "recipient",
+              "type": "address"
+            }
+          ],
+          "name": "getWrappedKey",
+          "outputs": [
+            {
+              "internalType": "bytes",
+              "name": "",
+              "type": "bytes"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "user",
+              "type": "address"
+            }
+          ],
+          "name": "hasEncPubKey",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "cidHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "recipient",
+              "type": "address"
+            }
+          ],
+          "name": "hasWrappedKey",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes",
+              "name": "pubKey",
+              "type": "bytes"
+            }
+          ],
+          "name": "setEncPubKey",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "cidHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "address",
+              "name": "recipient",
+              "type": "address"
+            },
+            {
+              "internalType": "bytes",
+              "name": "wrappedKey",
+              "type": "bytes"
+            }
+          ],
+          "name": "setWrappedKey",
+          "outputs": [],
+          "stateMutability": "nonpayable",
           "type": "function"
         }
       ]

@@ -17,7 +17,7 @@
 //   ALLOW_BESU=1 npm run benchmark:besu
 //
 // Tune scale with env vars (defaults in parens). Start SMALL on Besu:
-//   NUM_MF(10) DT_PER_MF(1) RT_PER_DT(5) NUM_PRODUCTS(180) FUND_ETH(10)
+//   NUM_LG(1) NUM_MF(10) DT_PER_MF(1) RT_PER_DT(5) NUM_PRODUCTS(180) FUND_ETH(10)
 //   e.g.  ALLOW_BESU=1 NUM_PRODUCTS=40 npm run benchmark:besu
 
 const fs = require("fs");
@@ -27,6 +27,7 @@ const { ethers } = hre;
 const dep = require("../src/deployment.json");
 
 const num = (k, d) => Number(process.env[k] || d);
+const NUM_LG       = num("NUM_LG", 1);
 const NUM_MF       = num("NUM_MF", 10);
 const DT_PER_MF    = num("DT_PER_MF", 1);
 const RT_PER_DT    = num("RT_PER_DT", 5);
@@ -35,6 +36,13 @@ const FUND_ETH     = process.env.FUND_ETH || "10";
 const STEP         = 100;   // report a throughput snapshot every STEP transactions
 
 // ── Realistic MO/KS cattle-industry names ──────────────────────────────────
+const LG_POOL = [
+  { name: "Jackson County Food Authority", region: "Jackson County, MO" },
+  { name: "Johnson County Ag Board", region: "Johnson County, KS" },
+  { name: "Wyandotte County Health Dept", region: "Wyandotte County, KS" },
+  { name: "Clay County Licensing Office", region: "Clay County, MO" },
+  { name: "Platte County Food Safety", region: "Platte County, MO" },
+];
 const MF_POOL = [
   "Heartland Beef Processors", "Ozark Valley Meats", "KC Prime Packing Co",
   "Show-Me Cattle Company", "Prairie Fire Beef", "Flint Hills Angus",
@@ -126,7 +134,7 @@ async function main() {
   }
 
   // ── Generate wallets; fund them only if gas actually costs something ─────────
-  const totalWallets = 1 + NUM_MF + NUM_MF * DT_PER_MF + NUM_MF * DT_PER_MF * RT_PER_DT;
+  const totalWallets = NUM_LG + NUM_MF + NUM_MF * DT_PER_MF + NUM_MF * DT_PER_MF * RT_PER_DT;
   const fee = await provider.getFeeData();
   const gasPrice = fee.gasPrice ?? fee.maxFeePerGas ?? 0n;
   const needFund = gasPrice > 0n;
@@ -152,25 +160,29 @@ async function main() {
   }
 
   let k = 0; const nextW = () => wallets[k++];
-  const lg = nextW();
+  const lgs = Array.from({ length: NUM_LG }, nextW);
   const mfs = Array.from({ length: NUM_MF }, nextW);
   const dts = Array.from({ length: NUM_MF * DT_PER_MF }, nextW);
   const rts = Array.from({ length: NUM_MF * DT_PER_MF * RT_PER_DT }, nextW);
+  const lgOf = i => lgs[i % lgs.length];                                   // which LG licensed this MF
   const dtOf = i => dts[i * DT_PER_MF];                                    // this MF's distributor
   const rtOf = (i, p) => rts[(i * DT_PER_MF) * RT_PER_DT + (p % RT_PER_DT)]; // one of that DT's retailers
 
-  console.log(`Synthetic chain: 1 LG, ${mfs.length} MF, ${dts.length} DT, ${rts.length} RT; ${NUM_PRODUCTS} products.`);
+  console.log(`Synthetic chain: ${lgs.length} LG, ${mfs.length} MF, ${dts.length} DT, ${rts.length} RT; ${NUM_PRODUCTS} products.`);
   console.log("Running…\n");
   startTime = Date.now();
 
   // ── 1. Register + license everyone (licences cascade LG->MF->DT->RT) ─────────
   const ts = startTime; // unique suffix to avoid name collisions on re-runs
-  await send("registerLocalGovt", C("did", root).registerLocalGovt(lg.address, "Jackson County Food Authority", `Jackson County ${ts}`));
-  await send("authorizeIssuer",   C("trust", root).authorizeIssuer(lg.address, "LocalGovt"));
+  for (let i = 0; i < lgs.length; i++) {
+    const lgData = LG_POOL[i % LG_POOL.length];
+    await send("registerLocalGovt", C("did", root).registerLocalGovt(lgs[i].address, lgData.name, `${lgData.region} ${ts}`));
+    await send("authorizeIssuer",   C("trust", root).authorizeIssuer(lgs[i].address, "LocalGovt"));
+  }
   for (let i = 0; i < mfs.length; i++) await send("registerDID(MF)", C("did", mfs[i]).registerDID("Manufacturer", `${MF_POOL[i % MF_POOL.length]} ${ts}`));
   for (let i = 0; i < dts.length; i++) await send("registerDID(DT)", C("did", dts[i]).registerDID("Distributor", `${DT_POOL[i % DT_POOL.length]} ${ts}`));
   for (let i = 0; i < rts.length; i++) await send("registerDID(RT)", C("did", rts[i]).registerDID("Retailer", `${RT_POOL[i % RT_POOL.length]} ${ts}`));
-  for (const mf of mfs) await send("issueCredential(LG->MF)", C("cred", lg).issueCredential(mf.address, expiresAt));
+  for (let i = 0; i < mfs.length; i++) await send("issueCredential(LG->MF)", C("cred", lgOf(i)).issueCredential(mfs[i].address, expiresAt));
   for (let i = 0; i < mfs.length; i++)
     for (let d = 0; d < DT_PER_MF; d++)
       await send("issueCredential(MF->DT)", C("cred", mfs[i]).issueCredential(dts[i * DT_PER_MF + d].address, expiresAt));

@@ -73,6 +73,10 @@ export default function Manufacturer() {
 
   const errors = validateProduct(form)
   if (!errors.batch && batchTaken) errors.batch = `You already used batch “${batchClean}” for product #${batchTaken}. Batch numbers must be unique.`
+  if (!form.ingredients.trim()) errors.ingredients = 'Ingredients are required.'
+  if (!form.storageTemp.trim()) errors.storageTemp = 'Storage temperature is required.'
+  if (!form.expiryDate) errors.expiryDate = 'Expiry date is required.'
+  if (!form.certifications.trim()) errors.certifications = 'Select at least one certification.'
   const showErr = k => (touched[k] || submitted || (k === 'batch' && batchTaken)) && errors[k]
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
   const blur = k => () => setTouched(t => ({ ...t, [k]: true }))
@@ -207,22 +211,23 @@ export default function Manufacturer() {
                     </Field>
                   </div>
                   <div className="span-all">
-                    <details className="ipfs-details-section">
-                      <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) ▾</summary>
+                    <details className="ipfs-details-section" open={submitted && (errors.ingredients || errors.storageTemp || errors.expiryDate || errors.certifications) ? true : undefined}>
+                      <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) *  ▾</summary>
                       <div className="form-grid" style={{ marginTop: 10 }}>
                         <div className="span-all">
-                          <Field label="Ingredients" hint="Comma-separated list of ingredients">
-                            <textarea className="input" rows={2} placeholder="e.g. USDA Choice Beef, Salt, Black Pepper, Garlic Powder" value={form.ingredients} onChange={set('ingredients')} disabled={!canCreate} maxLength={500} />
+                          <Field label="Ingredients *" error={showErr('ingredients')} hint="Comma-separated list of ingredients">
+                            <textarea className={`input${showErr('ingredients') ? ' invalid' : ''}`} rows={2} placeholder="e.g. USDA Choice Beef, Salt, Black Pepper, Garlic Powder" value={form.ingredients} onChange={set('ingredients')} onBlur={blur('ingredients')} disabled={!canCreate} maxLength={500} />
                           </Field>
                         </div>
-                        <Field label="Storage temperature" hint="How the product should be stored">
-                          <input className="input" placeholder="e.g. Keep refrigerated at 35-40°F" value={form.storageTemp} onChange={set('storageTemp')} disabled={!canCreate} maxLength={100} />
+                        <Field label="Storage temperature *" error={showErr('storageTemp')} hint="How the product should be stored">
+                          <input className={`input${showErr('storageTemp') ? ' invalid' : ''}`} placeholder="e.g. Keep refrigerated at 35-40°F" value={form.storageTemp} onChange={set('storageTemp')} onBlur={blur('storageTemp')} disabled={!canCreate} maxLength={100} />
                         </Field>
-                        <Field label="Expiry date">
-                          <input className="input" type="date" value={form.expiryDate} onChange={set('expiryDate')} disabled={!canCreate} />
+                        <Field label="Expiry date *" error={showErr('expiryDate')}>
+                          <input className={`input${showErr('expiryDate') ? ' invalid' : ''}`} type="date" value={form.expiryDate} onChange={set('expiryDate')} onBlur={blur('expiryDate')} disabled={!canCreate} />
                         </Field>
                         <div className="span-all">
-                          <div className="field-label" style={{ marginBottom: 6 }}>Certifications</div>
+                          <div className="field-label" style={{ marginBottom: 6 }}>Certifications *</div>
+                          {showErr('certifications') && <div className="field-error" style={{ marginBottom: 6 }}>{errors.certifications}</div>}
                           {(() => {
                             const active = form.certifications.split(',').map(s => s.trim()).filter(Boolean)
                             const custom = active.filter(c => !CERT_OPTIONS.includes(c))

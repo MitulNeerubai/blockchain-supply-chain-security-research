@@ -77,6 +77,15 @@ export default function Manufacturer() {
   if (!form.storageTemp.trim()) errors.storageTemp = 'Storage temperature is required.'
   if (!form.expiryDate) errors.expiryDate = 'Expiry date is required.'
   if (!form.certifications.trim()) errors.certifications = 'Select at least one certification.'
+  if (!form.servingSize.trim()) errors.servingSize = 'Serving size is required.'
+  if (form.calories === '') errors.calories = 'Required.'
+  if (form.protein === '') errors.protein = 'Required.'
+  if (form.fat === '') errors.fat = 'Required.'
+  if (form.carbs === '') errors.carbs = 'Required.'
+  if (form.sodium === '') errors.sodium = 'Required.'
+  if (form.fiber === '') errors.fiber = 'Required.'
+  if (form.sugar === '') errors.sugar = 'Required.'
+  if (form.cholesterol === '') errors.cholesterol = 'Required.'
   const showErr = k => (touched[k] || submitted || (k === 'batch' && batchTaken)) && errors[k]
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }))
   const blur = k => () => setTouched(t => ({ ...t, [k]: true }))
@@ -211,7 +220,7 @@ export default function Manufacturer() {
                     </Field>
                   </div>
                   <div className="span-all">
-                    <details className="ipfs-details-section" open={submitted && (errors.ingredients || errors.storageTemp || errors.expiryDate || errors.certifications) ? true : undefined}>
+                    <details className="ipfs-details-section" open={submitted && (errors.ingredients || errors.storageTemp || errors.expiryDate || errors.certifications || errors.servingSize || errors.calories || errors.protein || errors.fat || errors.carbs || errors.sodium || errors.fiber || errors.sugar || errors.cholesterol) ? true : undefined}>
                       <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) *  ▾</summary>
                       <div className="form-grid" style={{ marginTop: 10 }}>
                         <div className="span-all">
@@ -263,17 +272,17 @@ export default function Manufacturer() {
                           })()}
                         </div>
                         <div className="span-all">
-                          <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving)</div>
+                          <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving) *</div>
                           <div className="form-grid">
-                            <Field label="Serving size"><input className="input" placeholder="e.g. 4 oz (113g)" value={form.servingSize} onChange={set('servingSize')} disabled={!canCreate} maxLength={50} /></Field>
-                            <Field label="Calories"><input className="input" type="number" placeholder="0" value={form.calories} onChange={set('calories')} disabled={!canCreate} /></Field>
-                            <Field label="Protein (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.protein} onChange={set('protein')} disabled={!canCreate} /></Field>
-                            <Field label="Total fat (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.fat} onChange={set('fat')} disabled={!canCreate} /></Field>
-                            <Field label="Carbs (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.carbs} onChange={set('carbs')} disabled={!canCreate} /></Field>
-                            <Field label="Sodium (mg)"><input className="input" type="number" placeholder="0" value={form.sodium} onChange={set('sodium')} disabled={!canCreate} /></Field>
-                            <Field label="Fiber (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.fiber} onChange={set('fiber')} disabled={!canCreate} /></Field>
-                            <Field label="Sugar (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.sugar} onChange={set('sugar')} disabled={!canCreate} /></Field>
-                            <Field label="Cholesterol (mg)"><input className="input" type="number" placeholder="0" value={form.cholesterol} onChange={set('cholesterol')} disabled={!canCreate} /></Field>
+                            <Field label="Serving size *" error={showErr('servingSize')}><input className={`input${showErr('servingSize') ? ' invalid' : ''}`} placeholder="e.g. 4 oz (113g)" value={form.servingSize} onChange={set('servingSize')} onBlur={blur('servingSize')} disabled={!canCreate} maxLength={50} /></Field>
+                            <Field label="Calories *" error={showErr('calories')}><input className={`input${showErr('calories') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.calories} onChange={set('calories')} onBlur={blur('calories')} disabled={!canCreate} /></Field>
+                            <Field label="Protein (g) *" error={showErr('protein')}><input className={`input${showErr('protein') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.protein} onChange={set('protein')} onBlur={blur('protein')} disabled={!canCreate} /></Field>
+                            <Field label="Total fat (g) *" error={showErr('fat')}><input className={`input${showErr('fat') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.fat} onChange={set('fat')} onBlur={blur('fat')} disabled={!canCreate} /></Field>
+                            <Field label="Carbs (g) *" error={showErr('carbs')}><input className={`input${showErr('carbs') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.carbs} onChange={set('carbs')} onBlur={blur('carbs')} disabled={!canCreate} /></Field>
+                            <Field label="Sodium (mg) *" error={showErr('sodium')}><input className={`input${showErr('sodium') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.sodium} onChange={set('sodium')} onBlur={blur('sodium')} disabled={!canCreate} /></Field>
+                            <Field label="Fiber (g) *" error={showErr('fiber')}><input className={`input${showErr('fiber') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.fiber} onChange={set('fiber')} onBlur={blur('fiber')} disabled={!canCreate} /></Field>
+                            <Field label="Sugar (g) *" error={showErr('sugar')}><input className={`input${showErr('sugar') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.sugar} onChange={set('sugar')} onBlur={blur('sugar')} disabled={!canCreate} /></Field>
+                            <Field label="Cholesterol (mg) *" error={showErr('cholesterol')}><input className={`input${showErr('cholesterol') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.cholesterol} onChange={set('cholesterol')} onBlur={blur('cholesterol')} disabled={!canCreate} /></Field>
                           </div>
                         </div>
                       </div>

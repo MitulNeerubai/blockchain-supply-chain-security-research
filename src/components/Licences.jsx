@@ -203,20 +203,15 @@ export function LicencePanel({ standing, onChange }) {
   async function extend(c) {
     const n = Number(extendDays)
     if (!(n >= 1 && n <= 3650)) return
-    const expires = BigInt(nowSec() + n * DAY)
     const company = d.name(c.holder)
-    const needsRevoke = c.status === 'active'
-    if (needsRevoke) {
-      await run('revoke:' + c.id, () => s.write.cred.revokeCredential(c.id), {
-        success: `Revoking old licence for ${company}...`,
-        onDone: async () => {
-          await run('reissue:' + c.holder, () => s.write.cred.issueCredential(c.holder, expires), {
-            success: `Licence for ${company} extended by ${n} days.`,
-            onDone: async () => { setExtendId(null); await Promise.all([issued.reload(), candidates.reload()]); onChange?.() },
-          })
-        },
+    if (c.status === 'active') {
+      const newExpiry = BigInt(Number(c.expiresAt) + n * DAY)
+      await run('extend:' + c.id, () => s.write.cred.extendCredential(c.id, newExpiry), {
+        success: `Licence for ${company} extended by ${n} days.`,
+        onDone: async () => { setExtendId(null); await Promise.all([issued.reload(), candidates.reload()]); onChange?.() },
       })
     } else {
+      const expires = BigInt(nowSec() + n * DAY)
       await run('reissue:' + c.holder, () => s.write.cred.issueCredential(c.holder, expires), {
         success: `Licence for ${company} renewed for ${n} days.`,
         onDone: async () => { setExtendId(null); await Promise.all([issued.reload(), candidates.reload()]); onChange?.() },

@@ -172,6 +172,16 @@ contract CredentialRegistry {
         emit CredentialIssued(credentialId, issuer, holder, credType, expiresAt);
     }
 
+    function extendCredential(bytes32 credentialId, uint256 newExpiresAt) external {
+        Credential storage c = _creds[credentialId];
+        require(c.issuer == msg.sender, "CredentialRegistry: only issuer can extend");
+        require(!c.revoked, "CredentialRegistry: credential was revoked");
+        require(newExpiresAt > c.expiresAt, "CredentialRegistry: new expiry must be after current expiry");
+        c.expiresAt = newExpiresAt;
+        auditLog.logAction(msg.sender, "CREDENTIAL_EXTENDED",
+            string.concat("credId=", Strings.toHexString(uint256(credentialId), 32), " newExpiry=", Strings.toString(newExpiresAt)));
+    }
+
     function revokeCredential(bytes32 credentialId) external {
         Credential storage c = _creds[credentialId];
         require(c.issuer != address(0), "CredentialRegistry: credential does not exist");

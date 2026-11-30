@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-11-30T21:40:17.296Z",
-  "deployBlock": 8219366,
+  "deployedAt": "2026-11-30T22:37:37.254Z",
+  "deployBlock": 8221086,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0xEb8f88440955B7EDAE0bA17fE669262689Ba953F",
+      "address": "0x976cA4680fC4B64ed20F54aDB3E8fe5A1bEd720f",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0x9FD50b2811B63acc0EC47257042c8b5a5C0040B5",
+      "address": "0x942A06F1f0C043bB3BcFeD85250D93540e00F46f",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x447CD50eb72087EDfdD1730B6374b8a395DFb4E1",
+      "address": "0x07f1A8F2a4E96322aBAb128140a6C17eD86237F3",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0x63949c35b9b1c7cf64e66aa44A1805C266e15F35",
+      "address": "0xFc844a9BE7ce17CEf5e11ADd928e73D55D03E658",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x85F301E8f05D02e4ebD1D012Efc8eAd6a6f0d9E0",
+      "address": "0x36dBbBA574F31b08aDeD0f2cA4a8e66544abdEc2",
       "abi": [
         {
           "inputs": [
@@ -1361,6 +1361,24 @@
             }
           ],
           "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "credentialId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "newExpiresAt",
+              "type": "uint256"
+            }
+          ],
+          "name": "extendCredential",
+          "outputs": [],
+          "stateMutability": "nonpayable",
           "type": "function"
         },
         {
@@ -1914,7 +1932,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0x5C92fe1a5A1D51eb9fd4e49799373AefE437D5a4",
+      "address": "0x562A201D689bE46bbfeEE087E47024f4BfDcBce4",
       "abi": [
         {
           "inputs": [
@@ -3378,7 +3396,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0x7A96216BC0Bf1633F32E5a34443c3614231F856C",
+      "address": "0x4511129A98437BE7bd02069A7242fa9261cB9500",
       "abi": [
         {
           "inputs": [
@@ -3549,7 +3567,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0xd0B93a54C225C0a26EBC527eE69F8D418f2d1947",
+      "address": "0x3D311Ad1728874DA6B127aA2DaC3d3E2f9227F04",
       "abi": [
         {
           "anonymous": false,

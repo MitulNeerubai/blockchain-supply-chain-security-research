@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { loadAudit, loadProduct, reader } from '../lib/chain'
-import { go, useDirectory, useSession, useTx } from '../lib/app'
+import { loadAudit, loadProduct, loadProducts, reader } from '../lib/chain'
+import { go, useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { ALL_PUBLIC, KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, isPublic, publicLabels, sameAddr, seesAll } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Entity, Loading, Modal, CopyButton } from './ui'
 
@@ -151,10 +151,19 @@ export function ProductLookup() {
   const [id, setId] = useState('')
   const [state, setState] = useState({ loading: false, err: '', product: null, audit: null, reclaim: null })
   const [qr, setQr] = useState(false)
+  const [mySearch, setMySearch] = useState('')
 
-  async function search(e) {
+  const myProducts = useLoad(async () => {
+    const { pt } = reader()
+    const isMF = s.role === 'Manufacturer'
+    const ids = isMF ? await pt.getManufacturerProducts(s.address) : await pt.getHolderProducts(s.address)
+    const all = await loadProducts(ids)
+    return all.filter(p => p.status !== 3)
+  }, [s.address, s.role])
+
+  async function search(e, overrideId) {
     e?.preventDefault?.()
-    const n = id.trim()
+    const n = (overrideId || id).toString().trim()
     if (!/^\d+$/.test(n) || n === '0') return setState(st => ({ ...st, err: 'Enter a product number, e.g. 1.' }))
     setState({ loading: true, err: '', product: null, audit: null, reclaim: null })
     try {
@@ -181,6 +190,30 @@ export function ProductLookup() {
         </form>
         {state.err && <div style={{ marginTop: 12 }}><Alert type="error">{state.err}</Alert></div>}
       </Card>
+
+      {!p && (
+        <Card title="Your products" subtitle={`Products you ${s.role === 'Manufacturer' ? 'created' : 'received'} - click one to look it up.`}>
+          {myProducts.loading ? <Loading /> : !myProducts.data?.length ? <p className="faint small">No products yet.</p> : (<>
+            {myProducts.data.length > 3 && <div style={{ marginBottom: 10 }}><input className="input" placeholder="Search by name or batch..." value={mySearch} onChange={e => setMySearch(e.target.value)} /></div>}
+            <div className="lic-list">
+              {(mySearch.trim() ? myProducts.data.filter(p2 => p2.name.toLowerCase().includes(mySearch.toLowerCase()) || (p2.batchNumber || '').toLowerCase().includes(mySearch.toLowerCase())) : myProducts.data).map(p2 => (
+                <div className="lic-row" key={p2.id} style={{ cursor: 'pointer' }} onClick={() => { setId(p2.id); search(null, p2.id) }}>
+                  <div className="grow">
+                    <span className="strong">{p2.name}</span>
+                    <span className="pid" style={{ marginLeft: 6 }}>#{p2.id}</span>
+                    {p2.batchNumber && <span className="faint small" style={{ marginLeft: 8 }}>Batch {p2.batchNumber}</span>}
+                    <span className="faint small" style={{ marginLeft: 8 }}>Qty {p2.quantity}</span>
+                  </div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <span className="faint small">📍 {locationOf(p2, s?.address, d.name)}</span>
+                    <StatusPill status={p2.status} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>)}
+        </Card>
+      )}
 
       {p && (
         <div className="stack">

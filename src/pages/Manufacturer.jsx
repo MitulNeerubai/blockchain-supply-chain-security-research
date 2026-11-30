@@ -33,6 +33,7 @@ export default function Manufacturer() {
   const [touched, setTouched] = useState({})
   const [submitted, setSubmitted] = useState(false)
   const [showForm, setShowForm] = useState(true)
+  const [showIpfs, setShowIpfs] = useState(false)
   const [ipfsWarn, setIpfsWarn] = useState('')
 
   const products = useLoad(async () => loadProducts(await reader().pt.getManufacturerProducts(s.address)), [s.address])
@@ -137,7 +138,7 @@ export default function Manufacturer() {
           try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
           catch (e) { console.warn('Could not store wrapped key:', e) }
         }
-        setForm(EMPTY_FORM); setTouched({}); setSubmitted(false); setFilter('stock'); await products.reload()
+        setForm(EMPTY_FORM); setTouched({}); setSubmitted(false); setShowIpfs(false); setFilter('stock'); await products.reload()
       },
     })
   }
@@ -220,8 +221,9 @@ export default function Manufacturer() {
                     </Field>
                   </div>
                   <div className="span-all">
-                    <details className="ipfs-details-section" open={submitted && (errors.ingredients || errors.storageTemp || errors.expiryDate || errors.certifications || errors.servingSize || errors.calories || errors.protein || errors.fat || errors.carbs || errors.sodium || errors.fiber || errors.sugar || errors.cholesterol) ? true : undefined}>
-                      <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) *  ▾</summary>
+                    <details className="ipfs-details-section" open={showIpfs || (submitted && (errors.ingredients || errors.storageTemp || errors.expiryDate || errors.certifications || errors.servingSize || errors.calories || errors.protein || errors.fat || errors.carbs || errors.sodium || errors.fiber || errors.sugar || errors.cholesterol))}
+                      onToggle={e => setShowIpfs(e.target.open)}>
+                      <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) * {showIpfs ? '▴' : '▾'}</summary>
                       <div className="form-grid" style={{ marginTop: 10 }}>
                         <div className="span-all">
                           <Field label="Ingredients *" error={showErr('ingredients')} hint="Comma-separated list of ingredients">

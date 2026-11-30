@@ -113,6 +113,9 @@ function IPFSRecordView({ data }) {
           {nutrition.fat != null && <div className="kv-item"><div className="kv-k">Total fat</div><div className="kv-v">{nutrition.fat} g</div></div>}
           {nutrition.carbs != null && <div className="kv-item"><div className="kv-k">Carbs</div><div className="kv-v">{nutrition.carbs} g</div></div>}
           {nutrition.sodium != null && <div className="kv-item"><div className="kv-k">Sodium</div><div className="kv-v">{nutrition.sodium} mg</div></div>}
+          {nutrition.fiber != null && <div className="kv-item"><div className="kv-k">Fiber</div><div className="kv-v">{nutrition.fiber} g</div></div>}
+          {nutrition.sugar != null && <div className="kv-item"><div className="kv-k">Sugar</div><div className="kv-v">{nutrition.sugar} g</div></div>}
+          {nutrition.cholesterol != null && <div className="kv-item"><div className="kv-k">Cholesterol</div><div className="kv-v">{nutrition.cholesterol} mg</div></div>}
         </div>
       )}
     </>

@@ -15,8 +15,9 @@ import {
 } from '../components/ProductList'
 
 const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC, pkg: 'Pallet',
-  ingredients: '', storageTemp: '', expiryDate: '', certifications: '',
-  servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '' }
+  ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
+  servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '',
+  fiber: '', sugar: '', cholesterol: '' }
 const CERT_OPTIONS = ['USDA Inspected', 'Certified Organic', 'Certified Angus', 'Halal', 'Kosher', 'Non-GMO', 'Grass Fed', 'Free Range']
 
 export default function Manufacturer() {
@@ -103,6 +104,9 @@ export default function Manufacturer() {
       if (form.fat) nutrition.fat = Number(form.fat)
       if (form.carbs) nutrition.carbs = Number(form.carbs)
       if (form.sodium) nutrition.sodium = Number(form.sodium)
+      if (form.fiber) nutrition.fiber = Number(form.fiber)
+      if (form.sugar) nutrition.sugar = Number(form.sugar)
+      if (form.cholesterol) nutrition.cholesterol = Number(form.cholesterol)
       if (Object.keys(nutrition).length) ipfsPayload.nutrition = nutrition
       const ref = await uploadHybridJSON(s.signer, ipfsPayload)
       pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg })
@@ -236,6 +240,16 @@ export default function Manufacturer() {
                               )
                             })}
                           </div>
+                          <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                            <input className="input" style={{ flex: 1 }} placeholder="Other certification..." value={form.customCert} onChange={set('customCert')} disabled={!canCreate} maxLength={80} />
+                            <Button type="button" size="sm" disabled={!canCreate || !form.customCert.trim()} onClick={() => setForm(f => {
+                              const val = f.customCert.trim()
+                              if (!val) return f
+                              const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                              if (list.includes(val)) return { ...f, customCert: '' }
+                              return { ...f, certifications: [...list, val].join(', '), customCert: '' }
+                            })}>+ Add</Button>
+                          </div>
                         </div>
                         <div className="span-all">
                           <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving)</div>
@@ -246,6 +260,9 @@ export default function Manufacturer() {
                             <Field label="Total fat (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.fat} onChange={set('fat')} disabled={!canCreate} /></Field>
                             <Field label="Carbs (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.carbs} onChange={set('carbs')} disabled={!canCreate} /></Field>
                             <Field label="Sodium (mg)"><input className="input" type="number" placeholder="0" value={form.sodium} onChange={set('sodium')} disabled={!canCreate} /></Field>
+                            <Field label="Fiber (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.fiber} onChange={set('fiber')} disabled={!canCreate} /></Field>
+                            <Field label="Sugar (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.sugar} onChange={set('sugar')} disabled={!canCreate} /></Field>
+                            <Field label="Cholesterol (mg)"><input className="input" type="number" placeholder="0" value={form.cholesterol} onChange={set('cholesterol')} disabled={!canCreate} /></Field>
                           </div>
                         </div>
                       </div>

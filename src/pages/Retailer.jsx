@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { loadAudit, loadProducts, reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, errMsg, sameAddr } from '../lib/format'
-import { Alert, Button, Card, Empty, Entity, Loading, Stat, Tabs } from '../components/ui'
+import { Alert, Button, Card, Empty, Entity, Loading, Pill, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, useStanding } from '../components/Licences'
 import { AuditVerdict, ProductLookup } from '../components/Products'
@@ -13,6 +13,23 @@ import { GroupBox, IncomingList, PairPill, ProductItem, groupBy, useIncoming, us
 /** The distributor a retailer's product came from. */
 const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
 
+function useSoldTracker(address) {
+  const key = `sc_sold_${(address || '').toLowerCase()}`
+  const read = () => { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } }
+  const [sold, setSold] = useState(read)
+  const mark = useCallback(id => {
+    const next = { ...read(), [id]: Date.now() }
+    localStorage.setItem(key, JSON.stringify(next))
+    setSold(next)
+  }, [key])
+  const unmark = useCallback(id => {
+    const next = read(); delete next[id]
+    localStorage.setItem(key, JSON.stringify(next))
+    setSold(next)
+  }, [key])
+  return { isSold: id => !!sold[id], mark, unmark }
+}
+
 export default function Retailer() {
   const s = useSession()
   const d = useDirectory()
@@ -22,9 +39,14 @@ export default function Retailer() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('incoming')
   const [audits, setAudits] = useState({})
+  const [invFilter, setInvFilter] = useState('store')
+  const sold = useSoldTracker(s.address)
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
   const list = inv.data || []
+  const inStore = list.filter(p => p.status === 2 && !sold.isSold(p.id))
+  const soldList = list.filter(p => p.status === 2 && sold.isSold(p.id))
+  const returning = list.filter(p => p.status === 1)
   const verifiedCount = Object.values(audits).filter(a => a?.verified).length
   const reloadAll = () => Promise.all([inv.reload(), incoming.reload()])
   const ret = useReturn(reloadAll)
@@ -51,14 +73,16 @@ export default function Retailer() {
 
       <div className="grid grid-stats" style={{ marginBottom: 20 }}>
         <Stat label="Incoming" value={incoming.data?.length ?? '…'} hint="awaiting your confirmation" />
-        <Stat label="In store" value={list.filter(p => p.status === 2).length} />
-        <Stat label="Being returned" value={list.filter(p => p.status === 1).length} />
+        <Stat label="In store" value={inStore.length} />
+        <Stat label="Sold" value={soldList.length} />
+        <Stat label="Being returned" value={returning.length} />
         <Stat label="Verified this session" value={verifiedCount} />
       </div>
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
-        { id: 'inventory', label: 'In store', icon: '🏪', count: list.length },
+        { id: 'inventory', label: 'In store', icon: '🏪', count: inStore.length },
+        { id: 'sold', label: 'Sold', icon: '✓', count: soldList.length },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
@@ -73,21 +97,21 @@ export default function Retailer() {
       {tab === 'inventory' && (
         <Card title="In store" subtitle="Verify each product's full chain of custody, share its QR code with customers, or return it to the distributor." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
           {inv.loading ? <Loading /> : inv.error ? <Alert type="error">{inv.error}</Alert>
-            : !list.length ? <Empty icon="🏪" title="No products in store">Accepted shipments appear here.</Empty>
-            : groupBy(list, distributorOf).map(([k, items]) => {
+            : !inStore.length && !returning.length ? <Empty icon="🏪" title="No products in store">Accepted shipments appear here.</Empty>
+            : groupBy([...inStore, ...returning], distributorOf).map(([k, items]) => {
               const dt = distributorOf(items[0])
               return (
                 <GroupBox key={k} address={dt} title="Distributor" count={items.length} extra={<PairPill issuer={dt} holder={s.address} />}>
                   {groupBy(items, p => p.manufacturer).map(([mk, sub]) => {
                     const mf = sub[0].manufacturer
                     const who = d.get(mf)
-                    const inStore = sub.filter(p => p.status === 2).length
+                    const storeCount = sub.filter(p => p.status === 2).length
                     const back = sub.filter(p => p.status === 1).length
                     return (
                       <div className="subgroup" key={mk}>
                         <div className="subgroup-head">
                           <Entity address={mf} name={who?.company} role={who?.role} size={26}
-                            sub={['Manufacturer', inStore && `${inStore} in store`, back && `${back} being returned`].filter(Boolean).join(' · ')} />
+                            sub={['Manufacturer', storeCount && `${storeCount} in store`, back && `${back} being returned`].filter(Boolean).join(' · ')} />
                           <span className="tab-count">{sub.length}</span>
                         </div>
                         {sub.map(p => {
@@ -97,6 +121,7 @@ export default function Retailer() {
                               actions={<>
                                 {buttons(p)}
                                 {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
+                                {p.status === 2 && <Button size="sm" variant="success" onClick={() => sold.mark(p.id)}>Sold</Button>}
                                 {p.status === 2 && ret.button(p)}
                                 {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                               </>}
@@ -108,6 +133,26 @@ export default function Retailer() {
                     )
                   })}
                 </GroupBox>
+              )
+            })}
+        </Card>
+      )}
+
+      {tab === 'sold' && (
+        <Card title="Sold products" subtitle="Products marked as sold. The blockchain record stays intact for customer verification via QR code." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
+          {inv.loading ? <Loading /> : !soldList.length ? <Empty icon="✓" title="No sold products yet">Mark a product as sold from the In Store tab.</Empty>
+            : soldList.map(p => {
+              const a = audits[p.id]
+              return (
+                <ProductItem key={p.id} p={p}
+                  extra={<Pill tone="green" dot>Sold</Pill>}
+                  actions={<>
+                    {buttons(p)}
+                    <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>
+                    <Button size="sm" variant="secondary" onClick={() => sold.unmark(p.id)}>Move back to store</Button>
+                  </>}
+                  foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                />
               )
             })}
         </Card>

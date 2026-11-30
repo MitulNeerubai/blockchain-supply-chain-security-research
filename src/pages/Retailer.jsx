@@ -130,6 +130,7 @@ export default function Retailer() {
                   actions={<>
                     {buttons(p)}
                     <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>
+                    {ret.button(p)}
                   </>}
                   foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
                 />

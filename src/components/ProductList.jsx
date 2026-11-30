@@ -160,14 +160,15 @@ export function SplitForm({ product, onSplit }) {
 
 /** QR + History buttons and their modals. */
 export function useProductModals() {
+  const s = useSession()
   const [qr, setQr] = useState(null)
   const [hist, setHist] = useState(null)
   const [docsFor, setDocsFor] = useState(null)
   const buttons = p => (
     <>
       <Button variant="ghost" size="sm" onClick={() => setHist(p.id)}>History</Button>
-      {parsePointer(p.ipfsCID) && <Button variant="ghost" size="sm" onClick={() => setDocsFor(p)}>📄 Details</Button>}
-      {p.status !== 3 && <Button variant="secondary" size="sm" onClick={() => setQr(p)}>QR</Button>}
+      {parsePointer(p.ipfsCID) && sameAddr(p.manufacturer, s.address) && <Button variant="ghost" size="sm" onClick={() => setDocsFor(p)}>📄 Details</Button>}
+      {p.status !== 3 && p.status !== 4 && <Button variant="secondary" size="sm" onClick={() => setQr(p)}>QR</Button>}
     </>
   )
   const modals = (

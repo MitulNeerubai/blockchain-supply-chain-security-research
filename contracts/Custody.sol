@@ -84,7 +84,7 @@ library Custody {
     /// Returns the upstream party the product goes back to.
     function checkReturn(Product storage p, TransferRecord[] storage h, address sender, string calldata reason) external view returns (address) {
         require(p.currentHolder == sender, "ProductTransfer: not current holder");
-        require(p.status == Status.InStock || p.status == Status.Delivered, "ProductTransfer: product must be in your stock to return it");
+        require(p.status == Status.InStock || p.status == Status.Delivered || p.status == Status.Sold, "ProductTransfer: product must be in your stock to return it");
         require(sender != p.manufacturer, "ProductTransfer: the manufacturer has no one to return to");
         _requireText(reason, 200, "ProductTransfer: give a reason for the return (max 200 characters)");
         return upstreamOf(p, h, sender);

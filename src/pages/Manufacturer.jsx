@@ -223,33 +223,39 @@ export default function Manufacturer() {
                         </Field>
                         <div className="span-all">
                           <div className="field-label" style={{ marginBottom: 6 }}>Certifications</div>
-                          <div className="check-row">
-                            {CERT_OPTIONS.map(c => {
-                              const active = form.certifications.split(',').map(s => s.trim()).filter(Boolean)
-                              const has = active.includes(c)
-                              return (
-                                <label key={c} className="check">
-                                  <input type="checkbox" disabled={!canCreate} checked={has}
-                                    onChange={() => setForm(f => {
-                                      const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
-                                      const next = has ? list.filter(x => x !== c) : [...list, c]
-                                      return { ...f, certifications: next.join(', ') }
-                                    })} />
-                                  <span>{c}</span>
-                                </label>
-                              )
-                            })}
-                          </div>
-                          <div className="row" style={{ gap: 8, marginTop: 8 }}>
-                            <input className="input" style={{ flex: 1 }} placeholder="Other certification..." value={form.customCert} onChange={set('customCert')} disabled={!canCreate} maxLength={80} />
-                            <Button type="button" size="sm" disabled={!canCreate || !form.customCert.trim()} onClick={() => setForm(f => {
-                              const val = f.customCert.trim()
-                              if (!val) return f
+                          {(() => {
+                            const active = form.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                            const custom = active.filter(c => !CERT_OPTIONS.includes(c))
+                            const allOptions = [...CERT_OPTIONS, ...custom]
+                            const toggleCert = c => setForm(f => {
                               const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
-                              if (list.includes(val)) return { ...f, customCert: '' }
-                              return { ...f, certifications: [...list, val].join(', '), customCert: '' }
-                            })}>+ Add</Button>
-                          </div>
+                              const next = list.includes(c) ? list.filter(x => x !== c) : [...list, c]
+                              return { ...f, certifications: next.join(', ') }
+                            })
+                            return (
+                              <>
+                                <div className="check-row">
+                                  {allOptions.map(c => (
+                                    <label key={c} className="check">
+                                      <input type="checkbox" disabled={!canCreate} checked={active.includes(c)} onChange={() => toggleCert(c)} />
+                                      <span>{c}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                                <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                                  <input className="input" style={{ flex: 1 }} placeholder="Other certification..." value={form.customCert} onChange={set('customCert')} disabled={!canCreate} maxLength={80}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('add-cert-btn')?.click() } }} />
+                                  <Button type="button" id="add-cert-btn" size="sm" disabled={!canCreate || !form.customCert.trim()} onClick={() => setForm(f => {
+                                    const val = f.customCert.trim()
+                                    if (!val) return f
+                                    const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                                    if (list.includes(val)) return { ...f, customCert: '' }
+                                    return { ...f, certifications: [...list, val].join(', '), customCert: '' }
+                                  })}>+ Add</Button>
+                                </div>
+                              </>
+                            )
+                          })()}
                         </div>
                         <div className="span-all">
                           <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving)</div>

@@ -86,8 +86,8 @@ export default function RootGA() {
             actions={
               <div className="row" style={{ gap: 8 }}>
                 <div className="chips">
-                  {[['all', 'All'], ['pending', `No licence yet (${count('pending')})`], ['licensed', 'Licensed'], ['revoked', 'Revoked']].map(([k, l]) => (
-                    <button key={k} className={`chip${filter === k ? ' active' : ''}`} onClick={() => setFilter(k)}>{l}</button>
+                  {[['all', 'All', null], ['pending', 'Pending', count('pending')], ['licensed', 'Licensed', count('licensed')], ['revoked', 'Revoked', count('revoked')]].filter(([, , c]) => c === null || c > 0).map(([k, l, c]) => (
+                    <button key={k} className={`chip${filter === k ? ' active' : ''}`} onClick={() => setFilter(k)}>{l}{c ? ` (${c})` : ''}</button>
                   ))}
                 </div>
                 <Button variant="ghost" size="sm" onClick={() => { d.refresh(); lgs.reload() }}>↻ Refresh</Button>

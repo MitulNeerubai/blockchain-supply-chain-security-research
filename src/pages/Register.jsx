@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { getContracts, reader } from '../lib/chain'
+import { getContracts, publishEncPubKey, reader } from '../lib/chain'
 import { apiHealth } from '../lib/api'
 import { ROLE_ICON, ROLE_LABEL, errMsg, short, validateCompanyName } from '../lib/format'
+import { deriveEncryptionKeyPair, exportPublicKey, cacheKeyPair } from '../lib/crypto'
 import { Alert, Button, CopyButton, Field } from '../components/ui'
 import { EmailVerifier } from '../components/EmailSettings'
 import { NextSteps } from '../components/Onboarding'
@@ -50,6 +51,15 @@ export default function Register({ address, signer, onRegistered }) {
       const tx = await did.registerDID(role, clean)
       setStatus('Writing your DID to the blockchain…')
       await tx.wait()
+
+      setStatus('Deriving encryption keypair from your wallet…')
+      const keyPair = await deriveEncryptionKeyPair(signer)
+      const pubBytes = await exportPublicKey(keyPair)
+      cacheKeyPair(address, keyPair.privJwk)
+
+      setStatus('Publishing encryption public key to the blockchain…')
+      await publishEncPubKey(signer, pubBytes)
+
       setStatus('Registered!')
       await onRegistered()
     } catch (e) { setErr(errMsg(e)); setStatus('') }

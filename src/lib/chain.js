@@ -1,6 +1,7 @@
 import { ethers } from 'ethers'
 import deployment from '../deployment.json'
 import { ZERO, nowSec } from './format'
+import { cacheKeyPair, cidHash, deriveEncryptionKeyPair, importPublicKey, loadCachedPrivateKey, unwrapDEK, wrapDEK } from './crypto'
 
 export const DEPLOYMENT = deployment
 export const CHAIN_ID = deployment.chainId
@@ -289,4 +290,89 @@ export async function loadAuditLog(limit = 50) {
     action: e.action,
     details: e.details,
   })).reverse()
+}
+
+// ── KeyStore: hybrid encryption helpers ────────────────────────────────────
+
+export async function getEncPubKey(address) {
+  const raw = await reader().ks.getEncPubKey(address)
+  if (!raw || raw === '0x') return null
+  const bytes = ethers.getBytes(raw)
+  return bytes.length === 65 ? bytes : null
+}
+
+export async function publishEncPubKey(signer, pubKeyBytes) {
+  const { ks } = getContracts(signer)
+  const tx = await ks.setEncPubKey(pubKeyBytes)
+  await tx.wait()
+}
+
+/**
+ * Get the ECDH private key: try localStorage cache first, fall back to
+ * re-deriving from the wallet signature (one MetaMask popup).
+ */
+async function ensurePrivateKey(signer) {
+  const address = await signer.getAddress()
+  const cached = await loadCachedPrivateKey(address)
+  if (cached) return cached
+
+  const { privateKey, privJwk } = await deriveEncryptionKeyPair(signer)
+  cacheKeyPair(address, privJwk)
+  return privateKey
+}
+
+/**
+ * Grant IPFS decryption access to `recipientAddress` for the record at `cid`.
+ * The caller must already hold a wrapped key for this CID (they unwrap their own
+ * DEK, then re-wrap it for the recipient).
+ */
+export async function grantIPFSAccess(signer, cid, recipientAddress) {
+  const address = await signer.getAddress()
+  const { ks } = getContracts(signer)
+  const hash = cidHash(cid)
+
+  const myWrapped = ethers.getBytes(await ks.getWrappedKey(hash, address))
+  if (!myWrapped.length) throw new Error('You do not have a decryption key for this IPFS record.')
+
+  const privKey = await ensurePrivateKey(signer)
+  const dek = await unwrapDEK(myWrapped, privKey)
+
+  const recipientPubRaw = await getEncPubKey(recipientAddress)
+  if (!recipientPubRaw) throw new Error('Recipient has not set up encryption. They need to register with the latest app version.')
+
+  const recipientPub = await importPublicKey(recipientPubRaw)
+  const blob = await wrapDEK(dek, recipientPub)
+
+  const tx = await ks.setWrappedKey(hash, recipientAddress, blob)
+  await tx.wait()
+}
+
+/**
+ * Store the caller's own wrapped DEK for a CID (used right after uploading).
+ */
+export async function storeOwnWrappedKey(signer, cid, dek) {
+  const address = await signer.getAddress()
+
+  const pubRaw = await getEncPubKey(address)
+  if (!pubRaw) throw new Error('Encryption public key not found on-chain. Register first.')
+
+  const pub = await importPublicKey(pubRaw)
+  const blob = await wrapDEK(dek, pub)
+
+  const { ks } = getContracts(signer)
+  const tx = await ks.setWrappedKey(cidHash(cid), address, blob)
+  await tx.wait()
+}
+
+/**
+ * Fetch and unwrap the caller's DEK for a given CID.
+ */
+export async function loadMyDEK(signer, cid) {
+  const address = await signer.getAddress()
+  const hash = cidHash(cid)
+  const raw = ethers.getBytes(await reader().ks.getWrappedKey(hash, address))
+  if (!raw.length) return null
+
+  const privKey = await ensurePrivateKey(signer)
+  return unwrapDEK(raw, privKey)
 }

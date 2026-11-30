@@ -44,6 +44,7 @@ async function main() {
   const cred  = await deploy("CredentialRegistry", trust.addr, did.addr, audit.addr);
   const pt    = await deploy("ProductTransfer", cred.addr, did.addr, audit.addr);
   const ta    = await deploy("TraceabilityAudit", pt.addr, cred.addr, did.addr);
+  const ks    = await deploy("KeyStore");
 
   console.log("\nRegistering contracts in AuditLog…");
   for (const [x, label] of [[did, "DIDRegistry"], [cred, "CredentialRegistry"], [pt, "ProductTransfer"]]) {
@@ -67,6 +68,7 @@ async function main() {
       cred:   { name: "CredentialRegistry", address: cred.addr,  abi: abi("CredentialRegistry") },
       pt:     { name: "ProductTransfer",    address: pt.addr,    abi: abi("ProductTransfer") },
       ta:     { name: "TraceabilityAudit",  address: ta.addr,    abi: abi("TraceabilityAudit") },
+      ks:     { name: "KeyStore",           address: ks.addr,    abi: abi("KeyStore") },
     },
   };
 

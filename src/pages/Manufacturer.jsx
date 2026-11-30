@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { loadProducts, loadRequestsFor, reader } from '../lib/chain'
-import { uploadJSON } from '../lib/ipfs'
+import { loadProducts, loadRequestsFor, reader, storeOwnWrappedKey } from '../lib/chain'
+import { uploadHybridJSON } from '../lib/ipfs'
 import { useLoad, useSession, useTx } from '../lib/app'
 import { ALL_PUBLIC, KIND, PRODUCT_LIMITS, PUBLIC_FIELDS, sameAddr, validateProduct } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Stat, Tabs } from '../components/ui'
@@ -14,7 +14,10 @@ import {
   canDelete, useDelete, useIncoming, useProductModals, useReclaimable,
 } from '../components/ProductList'
 
-const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC, pkg: 'Pallet' }
+const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC, pkg: 'Pallet',
+  ingredients: '', storageTemp: '', expiryDate: '', certifications: '',
+  servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '' }
+const CERT_OPTIONS = ['USDA Inspected', 'Certified Organic', 'Certified Angus', 'Halal', 'Kosher', 'Non-GMO', 'Grass Fed', 'Free Range']
 
 export default function Manufacturer() {
   const s = useSession()
@@ -80,22 +83,45 @@ export default function Manufacturer() {
     if (Object.keys(errors).length) return
     const f = { name: form.name.trim(), batch: form.batch.trim(), description: form.description.trim(), qty: BigInt(form.quantity.trim()) }
 
-    // Automatically store an encrypted off-chain record on DIDLab Secure IPFS; keep only the pointer on-chain.
+    // Encrypt off-chain record with hybrid encryption (v2: random DEK + ECDH key wrapping)
     let pointer = ''
+    let pendingDEK = null
+    let pendingCID = null
     try {
-      const ref = await uploadJSON(s.signer, {
+      const ipfsPayload = {
         name: f.name, batchNumber: f.batch, description: f.description,
         quantity: f.qty.toString(), createdAt: new Date().toISOString(), manufacturer: s.address,
-      })
-      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256, pkg: form.pkg })
+      }
+      if (form.ingredients.trim()) ipfsPayload.ingredients = form.ingredients.trim()
+      if (form.storageTemp.trim()) ipfsPayload.storageTemp = form.storageTemp.trim()
+      if (form.expiryDate) ipfsPayload.expiryDate = form.expiryDate
+      if (form.certifications.trim()) ipfsPayload.certifications = form.certifications.trim()
+      const nutrition = {}
+      if (form.servingSize.trim()) nutrition.servingSize = form.servingSize.trim()
+      if (form.calories) nutrition.calories = Number(form.calories)
+      if (form.protein) nutrition.protein = Number(form.protein)
+      if (form.fat) nutrition.fat = Number(form.fat)
+      if (form.carbs) nutrition.carbs = Number(form.carbs)
+      if (form.sodium) nutrition.sodium = Number(form.sodium)
+      if (Object.keys(nutrition).length) ipfsPayload.nutrition = nutrition
+      const ref = await uploadHybridJSON(s.signer, ipfsPayload)
+      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg })
+      pendingDEK = ref.dek
+      pendingCID = ref.cid
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')
     }
     if (!pointer) pointer = JSON.stringify({ pkg: form.pkg })
 
     await run('create', () => s.write.pt.createProduct(f.name, pointer, f.qty, f.description, f.batch, form.show), {
-      success: `${form.pkg} “${f.name}” created${pointer ? ' with an encrypted IPFS record' : ''}.`,
-      onDone: async () => { setForm(EMPTY_FORM); setTouched({}); setSubmitted(false); setFilter('stock'); await products.reload() },
+      success: `${form.pkg} “${f.name}” created${pendingCID ? ' with an encrypted IPFS record' : ''}.`,
+      onDone: async () => {
+        if (pendingDEK && pendingCID) {
+          try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
+          catch (e) { console.warn('Could not store wrapped key:', e) }
+        }
+        setForm(EMPTY_FORM); setTouched({}); setSubmitted(false); setFilter('stock'); await products.reload()
+      },
     })
   }
 
@@ -175,6 +201,56 @@ export default function Manufacturer() {
                     <Field label="Description *" error={showErr('description')} hint={`${form.description.trim().length}/${PRODUCT_LIMITS.description}`}>
                       <textarea className={`input${showErr('description') ? ' invalid' : ''}`} rows={2} placeholder="e.g. Electronics, 12V, 500 g" value={form.description} onChange={set('description')} onBlur={blur('description')} disabled={!canCreate} maxLength={PRODUCT_LIMITS.description} />
                     </Field>
+                  </div>
+                  <div className="span-all">
+                    <details className="ipfs-details-section">
+                      <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored on IPFS only, not on-chain) ▾</summary>
+                      <div className="form-grid" style={{ marginTop: 10 }}>
+                        <div className="span-all">
+                          <Field label="Ingredients" hint="Comma-separated list of ingredients">
+                            <textarea className="input" rows={2} placeholder="e.g. USDA Choice Beef, Salt, Black Pepper, Garlic Powder" value={form.ingredients} onChange={set('ingredients')} disabled={!canCreate} maxLength={500} />
+                          </Field>
+                        </div>
+                        <Field label="Storage temperature" hint="How the product should be stored">
+                          <input className="input" placeholder="e.g. Keep refrigerated at 35-40°F" value={form.storageTemp} onChange={set('storageTemp')} disabled={!canCreate} maxLength={100} />
+                        </Field>
+                        <Field label="Expiry date">
+                          <input className="input" type="date" value={form.expiryDate} onChange={set('expiryDate')} disabled={!canCreate} />
+                        </Field>
+                        <div className="span-all">
+                          <div className="field-label" style={{ marginBottom: 6 }}>Certifications</div>
+                          <div className="check-row">
+                            {CERT_OPTIONS.map(c => {
+                              const active = form.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                              const has = active.includes(c)
+                              return (
+                                <label key={c} className="check">
+                                  <input type="checkbox" disabled={!canCreate} checked={has}
+                                    onChange={() => setForm(f => {
+                                      const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                                      const next = has ? list.filter(x => x !== c) : [...list, c]
+                                      return { ...f, certifications: next.join(', ') }
+                                    })} />
+                                  <span>{c}</span>
+                                </label>
+                              )
+                            })}
+                          </div>
+                        </div>
+                        <div className="span-all">
+                          <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving)</div>
+                          <div className="form-grid">
+                            <Field label="Serving size"><input className="input" placeholder="e.g. 4 oz (113g)" value={form.servingSize} onChange={set('servingSize')} disabled={!canCreate} maxLength={50} /></Field>
+                            <Field label="Calories"><input className="input" type="number" placeholder="0" value={form.calories} onChange={set('calories')} disabled={!canCreate} /></Field>
+                            <Field label="Protein (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.protein} onChange={set('protein')} disabled={!canCreate} /></Field>
+                            <Field label="Total fat (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.fat} onChange={set('fat')} disabled={!canCreate} /></Field>
+                            <Field label="Carbs (g)"><input className="input" type="number" step="0.1" placeholder="0" value={form.carbs} onChange={set('carbs')} disabled={!canCreate} /></Field>
+                            <Field label="Sodium (mg)"><input className="input" type="number" placeholder="0" value={form.sodium} onChange={set('sodium')} disabled={!canCreate} /></Field>
+                          </div>
+                        </div>
+                      </div>
+                      <p className="faint small" style={{ marginTop: 8 }}>These details are encrypted and stored only on IPFS - they do not go on the blockchain. Supply chain participants with access can decrypt and view them.</p>
+                    </details>
                   </div>
                   <div className="span-all">
                     <div className="field-label">What customers see when they scan the QR code</div>

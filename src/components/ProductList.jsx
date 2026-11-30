@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { loadProducts, loadReclaimable, reader } from '../lib/chain'
-import { uploadJSON } from '../lib/ipfs'
+import { grantIPFSAccess, loadProducts, loadReclaimable, reader, storeOwnWrappedKey } from '../lib/chain'
+import { uploadHybridJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
 import { KIND, fmtDate, sameAddr, short } from '../lib/format'
 import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
@@ -83,10 +83,17 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
   const [to, setTo] = useState('')
   const key = 'ship:' + product.id
 
-  const ship = () => run(key, () => s.write.pt.shipTo(product.id, to), {
-    success: `Shipped "${product.name}" to ${d.name(to)}.`,
-    onDone: onShipped,
-  })
+  const ship = async () => {
+    const ptr = parsePointer(product.ipfsCID)
+    if (ptr?.cid && ptr.v === 2) {
+      try { await grantIPFSAccess(s.signer, ptr.cid, to) }
+      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+    }
+    run(key, () => s.write.pt.shipTo(product.id, to), {
+      success: `Shipped "${product.name}" to ${d.name(to)}.`,
+      onDone: onShipped,
+    })
+  }
 
   if (!partners.length) {
     return <span className="small muted">No active {partnerLabel.toLowerCase()}s licensed by you yet - license one in the {partnerLabel}s tab to ship.</span>
@@ -125,19 +132,29 @@ export function SplitForm({ product, onSplit }) {
 
   async function split() {
     let pointer = ''
+    let pendingDEK = null
+    let pendingCID = null
     try {
-      const ref = await uploadJSON(s.signer, {
+      const ref = await uploadHybridJSON(s.signer, {
         type: 'packaging', packagingLevel: pkg,
         parentId: Number(product.id), productName: product.name,
         quantitySplit: n, parentQuantityBefore: Number(product.quantity),
         batchNumber: product.batchNumber, manufacturer: product.manufacturer,
         splitBy: s.address, splitAt: new Date().toISOString(),
       })
-      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256, pkg })
+      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg })
+      pendingDEK = ref.dek
+      pendingCID = ref.cid
     } catch { /* IPFS is supplementary */ }
     await run(key, () => s.write.pt['splitProduct(uint256,uint256,string)'](product.id, n, pointer), {
       success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new ${pkg.toLowerCase()}${pointer ? ' with IPFS record' : ''}.`,
-      onDone: async () => { setQty(''); setOpen(false); await onSplit?.() },
+      onDone: async () => {
+        if (pendingDEK && pendingCID) {
+          try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
+          catch (e) { console.warn('Could not store wrapped key for split:', e) }
+        }
+        setQty(''); setOpen(false); await onSplit?.()
+      },
     })
   }
 
@@ -171,7 +188,7 @@ export function useProductModals() {
   const buttons = p => (
     <>
       <Button variant="ghost" size="sm" onClick={() => setHist(p.id)}>History</Button>
-      {parsePointer(p.ipfsCID) && sameAddr(p.manufacturer, s.address) && <Button variant="ghost" size="sm" onClick={() => setDocsFor(p)}>📄 Details</Button>}
+      {parsePointer(p.ipfsCID) && (parsePointer(p.ipfsCID).v === 2 || sameAddr(p.manufacturer, s.address)) && <Button variant="ghost" size="sm" onClick={() => setDocsFor(p)}>📄 Details</Button>}
       {p.status !== 3 && p.status !== 4 && <Button variant="secondary" size="sm" onClick={() => setQr(p)}>QR</Button>}
     </>
   )

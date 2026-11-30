@@ -22,7 +22,7 @@ export default function Home() {
 
   const stats = [
     ['Products tracked', products.data ? list.filter(p => p.status !== 3).length : '…', '/products'],
-    ['Delivered to stores', products.data ? list.filter(p => p.status === 2).length : '…', '/products'],
+    ['Reached stores', products.data ? list.filter(p => p.status === 2 || p.status === 4).length : '…', '/products'],
     ['Licensed companies', d.loading || !net.ready ? '…' : companies.filter(c => net.statusOf(c.address).state === 'active').length, '/companies'],
   ]
 

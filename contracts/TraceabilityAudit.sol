@@ -53,14 +53,14 @@ contract TraceabilityAudit {
         r.manufacturedAt = p.createdAt;
 
         if (p.status == Custody.Status.Deleted) { r.failReason = "Product was deleted by its manufacturer"; return r; }
-        if (p.status != Custody.Status.Delivered) {
+        if (p.status != Custody.Status.Delivered && p.status != Custody.Status.Sold) {
             r.failReason = p.status == Custody.Status.InTransit
                 ? "Incomplete chain: product is in transit and has not reached a retailer yet"
                 : "Incomplete chain: product is not at a retailer (not delivered yet, or returned / recalled)";
             return r;
         }
 
-        // Delivered ⇒ the last confirmed hop is a Ship DT → RT (any later movement changes the status).
+        // Delivered or Sold ⇒ the last confirmed hop is a Ship DT → RT.
         Custody.TransferRecord[] memory h = productTransfer.getTransferHistory(productId);
         uint256 last = type(uint256).max;
         for (uint256 i = h.length; i > 0; i--) {

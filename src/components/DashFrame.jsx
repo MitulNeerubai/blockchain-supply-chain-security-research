@@ -7,9 +7,8 @@ import { Modal } from './ui'
 export default function DashFrame({ facts, onGo, children }) {
   const s = useSession()
   const guide = ROLE_GUIDE[s.role]
-  const k = `sc_gsbar_${(s.address || '').toLowerCase()}`
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(k) === 'open' } catch { return false } })
-  const toggle = () => setOpen(v => { try { localStorage.setItem(k, v ? 'closed' : 'open') } catch {} return !v })
+  const [open, setOpen] = useState(false)
+  const toggle = () => setOpen(v => !v)
   const [showHelp, setShowHelp] = useState(false)
 
   return (

@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { loadAudit, loadProducts, reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, errMsg, sameAddr } from '../lib/format'
-import { Alert, Button, Card, Empty, Entity, Loading, Pill, Stat, Tabs } from '../components/ui'
+import { Alert, Button, Card, Empty, Entity, Loading, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, useStanding } from '../components/Licences'
 import { AuditVerdict, ProductLookup } from '../components/Products'
@@ -13,23 +13,6 @@ import { GroupBox, IncomingList, PairPill, ProductItem, groupBy, useIncoming, us
 /** The distributor a retailer's product came from. */
 const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
 
-function useSoldTracker(address) {
-  const key = `sc_sold_${(address || '').toLowerCase()}`
-  const read = () => { try { return JSON.parse(localStorage.getItem(key) || '{}') } catch { return {} } }
-  const [sold, setSold] = useState(read)
-  const mark = useCallback(id => {
-    const next = { ...read(), [id]: Date.now() }
-    localStorage.setItem(key, JSON.stringify(next))
-    setSold(next)
-  }, [key])
-  const unmark = useCallback(id => {
-    const next = read(); delete next[id]
-    localStorage.setItem(key, JSON.stringify(next))
-    setSold(next)
-  }, [key])
-  return { isSold: id => !!sold[id], mark, unmark }
-}
-
 export default function Retailer() {
   const s = useSession()
   const d = useDirectory()
@@ -39,18 +22,17 @@ export default function Retailer() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('incoming')
   const [audits, setAudits] = useState({})
-  const [invFilter, setInvFilter] = useState('store')
-  const sold = useSoldTracker(s.address)
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
   const list = inv.data || []
-  const inStore = list.filter(p => p.status === 2 && !sold.isSold(p.id))
-  const soldList = list.filter(p => p.status === 2 && sold.isSold(p.id))
+  const inStore = list.filter(p => p.status === 2)
+  const soldList = list.filter(p => p.status === 4)
   const returning = list.filter(p => p.status === 1)
   const verifiedCount = Object.values(audits).filter(a => a?.verified).length
   const reloadAll = () => Promise.all([inv.reload(), incoming.reload()])
   const ret = useReturn(reloadAll)
   const cancel = p => run('cancel:' + p.id, () => s.write.pt.cancelShipment(p.id), { success: 'Return cancelled - product is back in your store.', onDone: reloadAll })
+  const markSold = p => run('sold:' + p.id, () => s.write.pt.markSold(p.id), { success: `"${p.name}" marked as sold.`, onDone: reloadAll })
 
   async function verify(p) {
     setAudits(a => ({ ...a, [p.id]: 'loading' }))
@@ -121,7 +103,7 @@ export default function Retailer() {
                               actions={<>
                                 {buttons(p)}
                                 {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
-                                {p.status === 2 && <Button size="sm" variant="success" onClick={() => sold.mark(p.id)}>Sold</Button>}
+                                {p.status === 2 && <Button size="sm" variant="success" disabled={!!busy} loading={busy === 'sold:' + p.id} onClick={() => markSold(p)}>Mark as sold</Button>}
                                 {p.status === 2 && ret.button(p)}
                                 {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                               </>}
@@ -139,17 +121,15 @@ export default function Retailer() {
       )}
 
       {tab === 'sold' && (
-        <Card title="Sold products" subtitle="Products marked as sold. The blockchain record stays intact for customer verification via QR code." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
+        <Card title="Sold products" subtitle="Products marked as sold on-chain. The blockchain record stays intact for customer verification via QR code." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
           {inv.loading ? <Loading /> : !soldList.length ? <Empty icon="✓" title="No sold products yet">Mark a product as sold from the In Store tab.</Empty>
             : soldList.map(p => {
               const a = audits[p.id]
               return (
                 <ProductItem key={p.id} p={p}
-                  extra={<Pill tone="green" dot>Sold</Pill>}
                   actions={<>
                     {buttons(p)}
                     <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>
-                    <Button size="sm" variant="secondary" onClick={() => sold.unmark(p.id)}>Move back to store</Button>
                   </>}
                   foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
                 />

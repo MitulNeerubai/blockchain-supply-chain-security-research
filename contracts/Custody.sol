@@ -10,7 +10,7 @@ import "./DIDRegistry.sol";
 ///         fits DIDLab Besu's 4.7M block gas limit. Public functions run via
 ///         DELEGATECALL on ProductTransfer's storage.
 library Custody {
-    enum Status { InStock, InTransit, Delivered, Deleted }
+    enum Status { InStock, InTransit, Delivered, Deleted, Sold }
     enum Kind   { Ship, Return, Recall, Reclaim }
 
     struct TransferRecord {
@@ -96,6 +96,12 @@ library Custody {
         require(recipientOk(p, h, cred, did), "ProductTransfer: your licence for this shipment is not active");
     }
 
+    function checkSold(Product storage p, address sender, DIDRegistry did) external view {
+        require(p.currentHolder == sender, "ProductTransfer: not current holder");
+        require(p.status == Status.Delivered, "ProductTransfer: product is not delivered");
+        require(did.hasRole(sender, "Retailer"), "ProductTransfer: only Retailers can mark products as sold");
+    }
+
     function checkRecall(Product storage p, TransferRecord[] storage h, address sender, CredentialRegistry cred, DIDRegistry did) external view {
         require(p.status != Status.Deleted, "ProductTransfer: product was deleted");
         address prevHolder = p.currentHolder;
@@ -150,6 +156,7 @@ library Custody {
         public view returns (bool ok, string memory reason, address target)
     {
         if (p.status == Status.Deleted) return (false, "product was deleted", address(0));
+        if (p.status == Status.Sold) return (false, "product was sold", address(0));
 
         if (p.status == Status.InTransit) {
             TransferRecord storage rec = h[h.length - 1];

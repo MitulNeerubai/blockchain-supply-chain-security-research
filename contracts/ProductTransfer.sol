@@ -49,6 +49,7 @@ contract ProductTransfer is ERC721 {
     event ProductForceRecalled(uint256 indexed id, address indexed by, address indexed from);
     event ProductReclaimed(uint256 indexed id, address indexed from, address indexed to, string reason);
     event ProductSplit(uint256 indexed parentId, uint256 indexed childId, uint256 quantity, address indexed by);
+    event ProductSold(uint256 indexed id, address indexed retailer);
 
     constructor(address _credRegistry, address _didRegistry, address _auditLog)
         ERC721("Supply Chain Product", "SCP")
@@ -262,6 +263,16 @@ contract ProductTransfer is ERC721 {
 
         _log("PRODUCT_SPLIT", productId);
         emit ProductSplit(productId, childId, qty, msg.sender);
+    }
+
+    // ── Mark as sold ─────────────────────────────────────────────────────────
+    /// @notice Retailer marks a delivered product as sold to a customer.
+    function markSold(uint256 productId) external productExists(productId) {
+        Custody.Product storage p = _products[productId];
+        Custody.checkSold(p, msg.sender, didRegistry);
+        p.status = Custody.Status.Sold;
+        _log("PRODUCT_SOLD", productId);
+        emit ProductSold(productId, msg.sender);
     }
 
     // ── Views ───────────────────────────────────────────────────────────────

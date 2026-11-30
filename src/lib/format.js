@@ -92,8 +92,8 @@ export const LICENSES = {
 export const ISSUER_OF = { Manufacturer: 'LocalGovt', Distributor: 'Manufacturer', Retailer: 'Distributor' }
 export const LICENSE_LABEL = { ManufacturingLicense: 'Manufacturing License', TradeLicense: 'Trade License' }
 
-export const STATUS = ['In stock', 'In transit', 'Delivered', 'Deleted']
-export const STATUS_PILL = ['pill-green', 'pill-amber', 'pill-blue', 'pill-gray']
+export const STATUS = ['In stock', 'In transit', 'Delivered', 'Deleted', 'Sold']
+export const STATUS_PILL = ['pill-green', 'pill-amber', 'pill-blue', 'pill-gray', 'pill-green']
 /** TransferRecord.kind */
 export const KIND = { SHIP: 0, RETURN: 1, RECALL: 2, RECLAIM: 3 }
 

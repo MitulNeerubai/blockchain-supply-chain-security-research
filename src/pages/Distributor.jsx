@@ -34,7 +34,7 @@ export default function Distributor() {
     stock: list.filter(p => mine(p) && p.status === 0),
     transit: list.filter(p => mine(p) && p.status === 1 && !isReturn(p)),
     returning: list.filter(p => mine(p) && isReturn(p)),
-    retail: list.filter(p => !mine(p) && p.status === 2 && d.get(p.holder)?.role === 'Retailer'),
+    retail: list.filter(p => !mine(p) && (p.status === 2 || p.status === 4) && d.get(p.holder)?.role === 'Retailer'),
   }
   groups.all = [...groups.stock, ...groups.transit, ...groups.returning, ...groups.retail]
   const shown = groups[filter]

@@ -60,10 +60,10 @@ export default function Verify({ productId }) {
 
         {p && a && (
           <>
-            <div className={`card verdict ${a.verified ? (a.currentlyValid ? 'ok' : 'warn') : p.status === 0 || p.status === 1 ? 'warn' : 'bad'}`}>
-              <div className="verdict-icon">{a.verified ? '✓' : p.status === 1 || p.status === 0 ? '…' : '✕'}</div>
+            <div className={`card verdict ${a.verified || p.status === 4 ? (a.currentlyValid ? 'ok' : 'warn') : p.status === 0 || p.status === 1 ? 'warn' : 'bad'}`}>
+              <div className="verdict-icon">{a.verified || p.status === 4 ? '✓' : p.status === 1 || p.status === 0 ? '…' : '✕'}</div>
               <div className="verdict-title">
-                {a.verified ? 'Authentic - chain verified' : p.status === 3 ? 'Deleted product' : p.status === 2 ? 'Not verified' : 'Not at a retailer yet'}
+                {p.status === 4 ? 'Authentic - sold to customer' : a.verified ? 'Authentic - chain verified' : p.status === 3 ? 'Deleted product' : p.status === 2 ? 'Not verified' : 'Not at a retailer yet'}
               </div>
               <p className="muted" style={{ marginTop: 6 }}>
                 {a.verified

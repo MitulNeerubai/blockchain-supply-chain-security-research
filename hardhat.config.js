@@ -24,7 +24,7 @@ export default {
     besu: {
       url: process.env.BESU_RPC || "https://eth.didlab.org",
       chainId: 252501,
-      gas: 8000000,
+      gas: 4700000,
       accounts: besuAccounts,
     },
   },

@@ -34,6 +34,59 @@ const NUM_PRODUCTS = num("NUM_PRODUCTS", 180);
 const FUND_ETH     = process.env.FUND_ETH || "10";
 const STEP         = 100;   // report a throughput snapshot every STEP transactions
 
+// ── Realistic MO/KS cattle-industry names ──────────────────────────────────
+const MF_POOL = [
+  "Heartland Beef Processors", "Ozark Valley Meats", "KC Prime Packing Co",
+  "Show-Me Cattle Company", "Prairie Fire Beef", "Flint Hills Angus",
+  "Gateway Meat Packers", "Midwest Heritage Farms", "CrossTimber Ranch Supply",
+  "Great Plains Protein Co", "Tri-County Meat Co", "Bluestem Beef LLC",
+  "Stockyards Prime Cuts", "MoKan Beef Packers", "Tallgrass Cattle Corp",
+];
+const DT_POOL = [
+  "Central States Cold Chain", "Midwest Fresh Distribution", "Tri-State Refrigerated",
+  "Heartland Food Transport", "KC Metro Cold Storage", "Ozark Trail Distribution",
+  "Prairie Land Wholesale", "River City Food Supply", "Great Plains Freight Co",
+  "Stockyards Distribution LLC", "I-70 Corridor Logistics", "Westport Cold Freight",
+  "Redbridge Supply Co", "Summit Refrigerated LLC", "MidAm Cold Haulers",
+];
+const RT_POOL = [
+  "Price Chopper #1247", "Hen House Market", "HyVee Olathe", "Cosentino's Downtown",
+  "Sprouts Farmers Market", "Aldi Westport", "Town Topic Butcher Shop",
+  "Whole Foods Plaza", "Farmstead Meats & Deli", "KC Fresh Grocers",
+  "Corner Butcher Block", "MidTown Market", "Summit Fair Foods",
+  "Brookside Provisions", "Westside Grocery", "Ward Parkway Meats",
+  "Liberty Market", "Lee's Summit Fresh", "Raytown Family Foods",
+  "Blue Springs Butchery", "Overland Park Organics", "Lenexa Provisions",
+  "Mission Hills Market", "Parkville Farm Shop", "Excelsior Springs Grocery",
+];
+const PRODUCT_POOL = [
+  { name: "Angus Ground Beef 80/20", desc: "USDA Choice, 80% lean, 1 lb packs", qty: 500 },
+  { name: "KC Strip Steak", desc: "Hand-cut 12oz Kansas City strip, wet-aged 21 days", qty: 200 },
+  { name: "Ribeye Steak Premium", desc: "USDA Prime bone-in ribeye, 16oz, marble score 7+", qty: 150 },
+  { name: "Beef Brisket Whole", desc: "Packer-style whole brisket, 12-14 lb avg", qty: 100 },
+  { name: "Ground Chuck 85/15", desc: "Fresh ground chuck, ideal for burgers, 2 lb packs", qty: 400 },
+  { name: "Sirloin Tip Roast", desc: "Boneless sirloin tip, 3-4 lb avg, great for slow cook", qty: 180 },
+  { name: "Beef Short Ribs", desc: "English-cut short ribs, 2.5 lb pack", qty: 250 },
+  { name: "Flank Steak", desc: "USDA Choice flank, 1.5 lb avg, great for fajitas", qty: 300 },
+  { name: "T-Bone Steak", desc: "Center-cut T-bone, 14oz, dry-aged 14 days", qty: 160 },
+  { name: "Beef Tenderloin", desc: "Whole peeled tenderloin, 5-6 lb, filet mignon grade", qty: 80 },
+  { name: "Chuck Roast", desc: "Boneless chuck roast, 3 lb avg, pot roast ready", qty: 350 },
+  { name: "Beef Stew Meat", desc: "Pre-cut 1-inch cubes, lean chuck, 1.5 lb packs", qty: 400 },
+  { name: "Smoked Beef Sausage", desc: "Hickory smoked, natural casing, 14oz links", qty: 600 },
+  { name: "Beef Jerky Strips", desc: "Original recipe, slow dried, 8oz bag", qty: 800 },
+  { name: "Wagyu Burger Patties", desc: "American Wagyu blend, 6oz patties, 4-pack", qty: 120 },
+  { name: "Tri-Tip Roast", desc: "Santa Maria cut, 2.5 lb avg, seasoned", qty: 200 },
+  { name: "Bone-In Ribeye Cap", desc: "Spinalis dorsi, 10oz steaks, premium", qty: 90 },
+  { name: "Beef Liver", desc: "Grass-finished, sliced, 1 lb packs", qty: 300 },
+  { name: "Oxtail Pieces", desc: "Cut 2-inch pieces, slow-cook ready", qty: 150 },
+  { name: "Beef Tongue", desc: "Whole, trimmed, 3 lb avg", qty: 100 },
+];
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function pickProduct(mfIdx, pIdx) {
+  const p = PRODUCT_POOL[pIdx % PRODUCT_POOL.length];
+  return { name: p.name, desc: p.desc, qty: p.qty };
+}
+
 async function main() {
   const NET = hre.network.name;
   const isBesu = NET === "besu";
@@ -111,11 +164,12 @@ async function main() {
   startTime = Date.now();
 
   // ── 1. Register + license everyone (licences cascade LG->MF->DT->RT) ─────────
-  await send("registerLocalGovt", C("did", root).registerLocalGovt(lg.address, "Benchmark LG", "Benchmark Region " + Date.now()));
+  const ts = startTime; // unique suffix to avoid name collisions on re-runs
+  await send("registerLocalGovt", C("did", root).registerLocalGovt(lg.address, "Jackson County Food Authority", `Jackson County ${ts}`));
   await send("authorizeIssuer",   C("trust", root).authorizeIssuer(lg.address, "LocalGovt"));
-  for (let i = 0; i < mfs.length; i++) await send("registerDID(MF)", C("did", mfs[i]).registerDID("Manufacturer", `MF ${i} ${chainId}-${startTime}`));
-  for (let i = 0; i < dts.length; i++) await send("registerDID(DT)", C("did", dts[i]).registerDID("Distributor", `DT ${i} ${chainId}-${startTime}`));
-  for (let i = 0; i < rts.length; i++) await send("registerDID(RT)", C("did", rts[i]).registerDID("Retailer", `RT ${i} ${chainId}-${startTime}`));
+  for (let i = 0; i < mfs.length; i++) await send("registerDID(MF)", C("did", mfs[i]).registerDID("Manufacturer", `${MF_POOL[i % MF_POOL.length]} ${ts}`));
+  for (let i = 0; i < dts.length; i++) await send("registerDID(DT)", C("did", dts[i]).registerDID("Distributor", `${DT_POOL[i % DT_POOL.length]} ${ts}`));
+  for (let i = 0; i < rts.length; i++) await send("registerDID(RT)", C("did", rts[i]).registerDID("Retailer", `${RT_POOL[i % RT_POOL.length]} ${ts}`));
   for (const mf of mfs) await send("issueCredential(LG->MF)", C("cred", lg).issueCredential(mf.address, expiresAt));
   for (let i = 0; i < mfs.length; i++)
     for (let d = 0; d < DT_PER_MF; d++)
@@ -124,26 +178,99 @@ async function main() {
     for (let r = 0; r < RT_PER_DT; r++)
       await send("issueCredential(DT->RT)", C("cred", dts[i]).issueCredential(rts[i * RT_PER_DT + r].address, expiresAt));
 
-  // ── 2. Product lifecycle: create -> ship -> confirm -> ship -> confirm ───────
+  // ── 2. Product lifecycle - random final state per product ───────────────────
+  //   ~15% stay in stock at MF
+  //   ~10% in transit MF -> DT
+  //   ~15% at DT (confirmed, not shipped further)
+  //   ~5%  in transit DT -> RT
+  //   ~20% delivered to RT
+  //   ~25% sold by RT
+  //   ~5%  returned by RT
+  //   ~5%  split at DT (cases) then shipped onward
+  const RETURN_REASONS = ["Damaged in transit", "Wrong product or batch", "Quality issue", "Excess stock", "Ordered by mistake"];
   const createdTopic = C("pt", root).interface.getEvent("ProductCreated").topicHash;
+  const splitTopic = C("pt", root).interface.getEvent("ProductSplit").topicHash;
+  const counts = { mfStock: 0, transitMF: 0, dtStock: 0, transitDT: 0, delivered: 0, sold: 0, returned: 0, split: 0 };
+
   for (let p = 0; p < NUM_PRODUCTS; p++) {
     const mfIdx = p % NUM_MF, mf = mfs[mfIdx], dt = dtOf(mfIdx), rt = rtOf(mfIdx, p);
-    const rc = await send("createProduct", C("pt", mf).createProduct(`Product ${p}`, "", 100, `Synthetic ${p}`, `B-${mfIdx}-${p}-${startTime}`, 15));
+    const prod = pickProduct(mfIdx, p);
+    const batch = `${MF_POOL[mfIdx % MF_POOL.length].split(" ")[0].toUpperCase().slice(0, 4)}-${String(p + 1).padStart(4, "0")}`;
+    const pointer = JSON.stringify({ pkg: "Pallet" });
+    const rc = await send("createProduct", C("pt", mf).createProduct(prod.name, pointer, prod.qty, prod.desc, batch, 15));
     const id = C("pt", mf).interface.parseLog(rc.logs.find(l => l.topics[0] === createdTopic)).args.id;
-    await send("shipTo(MF->DT)",     C("pt", mf).shipTo(id, dt.address));
-    await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
-    await send("shipTo(DT->RT)",     C("pt", dt).shipTo(id, rt.address));
-    await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(id));
-    if ((p + 1) % 25 === 0) process.stdout.write(`  ${p + 1}/${NUM_PRODUCTS} products shipped\n`);
+
+    const roll = Math.random();
+    if (roll < 0.15) {
+      // Stay in stock at MF
+      counts.mfStock++;
+    } else if (roll < 0.25) {
+      // Ship to DT but don't confirm -> in transit
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      counts.transitMF++;
+    } else if (roll < 0.40) {
+      // Confirmed at DT, stays there
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      counts.dtStock++;
+    } else if (roll < 0.45) {
+      // Ship to DT, confirm, ship to RT but don't confirm -> in transit
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      await send("shipTo(DT->RT)", C("pt", dt).shipTo(id, rt.address));
+      counts.transitDT++;
+    } else if (roll < 0.50) {
+      // Split at DT into cases, ship one case to RT
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      if (prod.qty > 10) {
+        const casePointer = JSON.stringify({ pkg: "Case" });
+        const sr = await send("splitProduct", C("pt", dt)["splitProduct(uint256,uint256,string)"](id, Math.floor(prod.qty / 4), casePointer));
+        const childEv = sr.logs.find(l => { try { return l.topics[0] === splitTopic; } catch { return false; } });
+        if (childEv) {
+          const childId = Number(C("pt", dt).interface.parseLog(childEv).args.childId);
+          await send("shipTo(DT->RT)", C("pt", dt).shipTo(childId, rt.address));
+          await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(childId));
+        }
+        counts.split++;
+      } else {
+        counts.dtStock++;
+      }
+    } else if (roll < 0.70) {
+      // Full chain -> delivered
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      await send("shipTo(DT->RT)", C("pt", dt).shipTo(id, rt.address));
+      await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(id));
+      counts.delivered++;
+    } else if (roll < 0.95) {
+      // Full chain -> sold
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      await send("shipTo(DT->RT)", C("pt", dt).shipTo(id, rt.address));
+      await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(id));
+      await send("markSold", C("pt", rt).markSold(id));
+      counts.sold++;
+    } else {
+      // Full chain -> delivered -> returned
+      await send("shipTo(MF->DT)", C("pt", mf).shipTo(id, dt.address));
+      await send("confirmReceipt(DT)", C("pt", dt).confirmReceipt(id));
+      await send("shipTo(DT->RT)", C("pt", dt).shipTo(id, rt.address));
+      await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(id));
+      await send("returnToSender", C("pt", rt).returnToSender(id, pick(RETURN_REASONS)));
+      counts.returned++;
+    }
+    if ((p + 1) % 25 === 0) process.stdout.write(`  ${p + 1}/${NUM_PRODUCTS} products processed\n`);
   }
   const totalMs = Date.now() - startTime;
+  console.log(`\nProduct distribution: ${JSON.stringify(counts)}`);
 
   // ── 3. Read-back sanity ──────────────────────────────────────────────────────
   const rdProducts = Number(await C("pt", root).totalProducts());
   const rdCompanies = Number(await C("did", root).totalDIDs());
   const rdCreds = Number(await C("cred", root).totalCredentials());
 
-  report({ perOp, timeline, txCount, totalMs, blocks, rdProducts, rdCompanies, rdCreds, NET, chainId });
+  report({ perOp, timeline, txCount, totalMs, blocks, rdProducts, rdCompanies, rdCreds, NET, chainId, counts });
 }
 
 function report(r) {
@@ -172,6 +299,11 @@ function report(r) {
   console.log(`Total: ${r.txCount} transactions in ${sec.toFixed(2)} s  =  ${(r.txCount / sec).toFixed(1)} tx/sec  (${(r.txCount / sec * 60).toFixed(0)} tx/min)`);
   console.log(`Spanned ${r.blocks.size} blocks  =  ${(r.txCount / r.blocks.size).toFixed(1)} tx/block avg`);
   console.log(`Read-back OK: ${r.rdCompanies} companies, ${r.rdCreds} credentials, ${r.rdProducts} products on chain.`);
+
+  if (r.counts) {
+    console.log("\n" + line + "\nDATA STATE (products by final status)\n" + line);
+    for (const [k, v] of Object.entries(r.counts)) console.log(`  ${k.padEnd(16)} ${v}`);
+  }
 
   const outDir = path.join(__dirname, "..", "benchmark-results");
   fs.mkdirSync(outDir, { recursive: true });

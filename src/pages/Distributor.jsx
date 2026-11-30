@@ -71,7 +71,7 @@ export default function Distributor() {
       foot={p.status === 0 && mine(p) && ok && (
         <div className="foot-actions">
           <ShipForm product={p} partners={partners.data || []} partnerLabel="Retailer" onShipped={reloadAll} />
-          {Number(p.quantity) > 1 && <SplitForm product={p} onSplit={reloadAll} />}
+          {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
         </div>
       )}
     />

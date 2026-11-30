@@ -10,11 +10,11 @@ import { ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import {
-  CallBackBanner, CallBackButton, FilterChips, IncomingList, ProductItem, ShipForm, SplitForm,
+  CallBackBanner, CallBackButton, FilterChips, IncomingList, PACKAGING_LEVELS, ProductItem, ShipForm, SplitForm,
   canDelete, useDelete, useIncoming, useProductModals, useReclaimable,
 } from '../components/ProductList'
 
-const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC }
+const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC, pkg: 'Pallet' }
 
 export default function Manufacturer() {
   const s = useSession()
@@ -87,13 +87,14 @@ export default function Manufacturer() {
         name: f.name, batchNumber: f.batch, description: f.description,
         quantity: f.qty.toString(), createdAt: new Date().toISOString(), manufacturer: s.address,
       })
-      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256 })
+      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, ts: ref.timestamp, addr: ref.address, sha: ref.ciphertextSha256, pkg: form.pkg })
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')
     }
+    if (!pointer) pointer = JSON.stringify({ pkg: form.pkg })
 
     await run('create', () => s.write.pt.createProduct(f.name, pointer, f.qty, f.description, f.batch, form.show), {
-      success: `Product “${f.name}” created${pointer ? ' with an encrypted IPFS record' : ''}.`,
+      success: `${form.pkg} “${f.name}” created${pointer ? ' with an encrypted IPFS record' : ''}.`,
       onDone: async () => { setForm(EMPTY_FORM); setTouched({}); setSubmitted(false); setFilter('stock'); await products.reload() },
     })
   }
@@ -162,6 +163,11 @@ export default function Manufacturer() {
                   <Field label="Quantity *" error={showErr('quantity')}>
                     <input className={`input${showErr('quantity') ? ' invalid' : ''}`} type="number" min="1" step="1" value={form.quantity} onChange={set('quantity')} onBlur={blur('quantity')} disabled={!canCreate} />
                   </Field>
+                  <Field label="Packaging level" hint="Pallet > Case > Box > Unit">
+                    <select className="select" value={form.pkg} onChange={set('pkg')} disabled={!canCreate}>
+                      {PACKAGING_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  </Field>
                   <Field label="Batch number *" error={showErr('batch')}>
                     <input className={`input${showErr('batch') ? ' invalid' : ''}`} placeholder="BATCH-001" value={form.batch} onChange={set('batch')} onBlur={blur('batch')} disabled={!canCreate} maxLength={PRODUCT_LIMITS.batch} />
                   </Field>
@@ -209,7 +215,7 @@ export default function Manufacturer() {
                     foot={p.status === 0 && mine(p) && (
                       <div className="foot-actions">
                         <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
-                        {Number(p.quantity) > 1 && <SplitForm product={p} onSplit={reloadAll} />}
+                        {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
                       </div>
                     )} />
                 ))}

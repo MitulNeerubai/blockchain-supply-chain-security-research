@@ -78,6 +78,7 @@ export default function Manufacturer() {
   if (!form.ingredients.trim()) errors.ingredients = 'Ingredients are required.'
   if (!form.storageTemp.trim()) errors.storageTemp = 'Storage temperature is required.'
   if (!form.expiryDate) errors.expiryDate = 'Expiry date is required.'
+  else if (new Date(form.expiryDate) <= new Date(new Date().toDateString())) errors.expiryDate = 'Expiry date must be after today.'
   if (!form.certifications.trim()) errors.certifications = 'Select at least one certification.'
   if (!form.servingSize.trim()) errors.servingSize = 'Serving size is required.'
   if (form.calories === '') errors.calories = 'Required.'
@@ -235,7 +236,7 @@ export default function Manufacturer() {
                           <input className={`input${showErr('storageTemp') ? ' invalid' : ''}`} placeholder="e.g. Keep refrigerated at 35-40°F" value={form.storageTemp} onChange={set('storageTemp')} onBlur={blur('storageTemp')} disabled={!canCreate} maxLength={100} />
                         </Field>
                         <Field label="Expiry date *" error={showErr('expiryDate')}>
-                          <input className={`input${showErr('expiryDate') ? ' invalid' : ''}`} type="date" value={form.expiryDate} onChange={set('expiryDate')} onBlur={blur('expiryDate')} disabled={!canCreate} />
+                          <input className={`input${showErr('expiryDate') ? ' invalid' : ''}`} type="date" value={form.expiryDate} onChange={set('expiryDate')} onBlur={blur('expiryDate')} disabled={!canCreate} min={new Date().toISOString().slice(0, 10)} />
                         </Field>
                         <div className="span-all">
                           <div className="field-label" style={{ marginBottom: 6 }}>Certifications *</div>

@@ -185,7 +185,7 @@ export function useProductModals() {
     <>
       <Button variant="ghost" size="sm" onClick={() => setHist(p.id)}>History</Button>
       {parsePointer(p.ipfsCID) && (parsePointer(p.ipfsCID).v === 2 || sameAddr(p.manufacturer, s.address)) && <Button variant="ghost" size="sm" onClick={() => setDocsFor(p)}>📄 Details</Button>}
-      {p.status !== 3 && p.status !== 4 && <Button variant="secondary" size="sm" onClick={() => setQr(p)}>QR</Button>}
+      {p.status !== 3 && <Button variant="secondary" size="sm" onClick={() => setQr(p)}>QR</Button>}
     </>
   )
   const modals = (

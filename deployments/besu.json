@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-01T18:34:23.790Z",
-  "deployBlock": 8256989,
+  "deployedAt": "2026-12-01T22:28:37.471Z",
+  "deployBlock": 8264016,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x34E6EC1c17a10a495Ea1acDF646e1D439260a2fa",
+      "address": "0x0e49a195185E2Cc8650bfE3C1837a0d51a476EaC",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0x5726ef51EF2e7D1038ed5f67Aa16B4ec549e842a",
+      "address": "0x643A16Ee4B269045a4f66CF55D104CEceB5c8ae8",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0xE2760d8f0e1b7EfdD14aEB96B7DA0c07bd2171c0",
+      "address": "0xE508F7eb4bA10a80589ef774F259E86A1e9ad896",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0x7fB06363F6Dd7ADF3C7CF215Fce2B287d0C9eEd7",
+      "address": "0x783998222fE32daa95fBcc184f7E19fdF41623d7",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x8b53a2f3DfF9F1A83ADC36B90aF4560083b1a237",
+      "address": "0xC3629fA8E0BfE91b90bd1d6454333dF87cA39E05",
       "abi": [
         {
           "inputs": [
@@ -1932,7 +1932,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0xBE3F718b9cB40124824401E57f1d553593e9128B",
+      "address": "0x9559dD5e085B792d5A573D7de1E8F1Da6B8E5C7A",
       "abi": [
         {
           "inputs": [
@@ -2316,6 +2316,12 @@
               "internalType": "address",
               "name": "retailer",
               "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "quantity",
+              "type": "uint256"
             }
           ],
           "name": "ProductSold",
@@ -3195,6 +3201,24 @@
         {
           "inputs": [
             {
+              "internalType": "uint256",
+              "name": "productId",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "qty",
+              "type": "uint256"
+            }
+          ],
+          "name": "sellQuantity",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
               "internalType": "address",
               "name": "operator",
               "type": "address"
@@ -3396,7 +3420,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0x961496b3080Abe9BCd3124c53A1fBe875193Df11",
+      "address": "0x0b15a5f2a033A145BbC81563F24171d9C4FE52f8",
       "abi": [
         {
           "inputs": [
@@ -3567,7 +3591,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0x2EAA48a31951D1637d748F0a1f7696ED8f2AE6a5",
+      "address": "0x9ffDBD0abAa68C59Fe719077f9A4517532c4e262",
       "abi": [
         {
           "anonymous": false,

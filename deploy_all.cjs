@@ -29,7 +29,9 @@ async function main() {
   const deploy = async (name, ...args) => {
     const opts = name === "ProductTransfer" ? { libraries: { Custody: custodyAddr } } : {};
     const factory = await ethers.getContractFactory(name, opts);
-    const c = await factory.deploy(...args);
+    const gasOverride = hre.network.config.gas && typeof hre.network.config.gas === "number"
+      ? { gasLimit: hre.network.config.gas } : {};
+    const c = await factory.deploy(...args, gasOverride);
     await c.waitForDeployment();
     const addr = await c.getAddress();
     console.log(`✅ ${name.padEnd(19)} ${addr}`);

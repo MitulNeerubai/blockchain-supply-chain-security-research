@@ -1,8 +1,7 @@
-// scripts/seed-demo.cjs - populate the chain with realistic demo data.
+// scripts/seed-demo.cjs - populate the chain with 15 realistic demo products.
 //
-// Uses wallet keys from demo-wallets.json. Skips registration/licencing
-// for wallets already on-chain (try/catch). Creates 15 products at
-// different stages with full 4-level packaging splits.
+// Registers ALL companies, issues licences, creates 15 products at
+// different stages with 4-level packaging splits.
 //
 //   ALLOW_BESU=1 npx hardhat run scripts/seed-demo.cjs --network besu
 //   npx hardhat run scripts/seed-demo.cjs --network localhost
@@ -74,47 +73,41 @@ async function main() {
     }
   }
 
-  // ── 1. Register companies ──────────────────────────────────────────────
-  // LG0, MF0("MF"), DT0("DT"), RT0("RT") are already on-chain - skip them
-  console.log("\n1. Registering NEW companies (skipping LG0, MF0, DT0, RT0 - already on chain)...");
-  // LG1 only (LG0 already registered)
-  for (let i = 1; i < keys.lg.length; i++) {
+  // ── 1. Register ALL companies ──────────────────────────────────────────
+  console.log("\n1. Registering companies...");
+  for (let i = 0; i < keys.lg.length; i++) {
     await tryTx(`LG: ${keys.lg[i].name}`, C("did", root).registerLocalGovt(lgW[i].address, keys.lg[i].name, keys.lg[i].region));
     await tryTx(`Authorize LG${i}`, C("trust", root).authorizeIssuer(lgW[i].address, "LocalGovt"));
   }
-  // MF1-3 only (MF0 already registered as "MF")
-  for (let i = 1; i < keys.mf.length; i++) {
+  for (let i = 0; i < keys.mf.length; i++) {
     await tryTx(`MF: ${keys.mf[i].name}`, C("did", mfW[i]).registerDID("Manufacturer", keys.mf[i].name));
   }
-  // DT1-3 only (DT0 already registered as "DT")
-  for (let i = 1; i < keys.dt.length; i++) {
+  for (let i = 0; i < keys.dt.length; i++) {
     await tryTx(`DT: ${keys.dt[i].name}`, C("did", dtW[i]).registerDID("Distributor", keys.dt[i].name));
   }
-  // RT1-3 only (RT0 already registered as "RT")
-  for (let i = 1; i < keys.rt.length; i++) {
+  for (let i = 0; i < keys.rt.length; i++) {
     await tryTx(`RT: ${keys.rt[i].name}`, C("did", rtW[i]).registerDID("Retailer", keys.rt[i].name));
   }
 
-  // ── 2. Issue licences ──────────────────────────────────────────────────
-  // Skip LG0->MF0, MF0->DT0, DT0->RT0 (already on chain)
-  console.log("\n2. Issuing NEW licences (skipping existing LG0->MF0, MF0->DT0, DT0->RT0)...");
-  // LG -> MF: skip [0,0] (already exists), do LG0->MF1, LG1->MF2, LG1->MF3
-  const lgMf = [[0,1], [1,2], [1,3]];
+  // ── 2. Issue ALL licences ──────────────────────────────────────────────
+  console.log("\n2. Issuing licences...");
+  // LG -> MF: LG0->MF0, LG0->MF1, LG1->MF2, LG1->MF3
+  const lgMf = [[0,0], [0,1], [1,2], [1,3]];
   for (const [l, m] of lgMf) {
     await tryTx(`LG${l} -> MF${m} (${keys.mf[m].name})`, C("cred", lgW[l]).issueCredential(mfW[m].address, expiresAt));
   }
-  // MF -> DT: skip [0,0] (already exists), do MF0->DT1, MF1->DT1, MF2->DT2, MF3->DT3
-  const mfDt = [[0,1], [1,1], [2,2], [3,3]];
+  // MF -> DT: MF0->DT0, MF0->DT1, MF1->DT1, MF2->DT2, MF3->DT3
+  const mfDt = [[0,0], [0,1], [1,1], [2,2], [3,3]];
   for (const [m, d] of mfDt) {
     await tryTx(`MF${m} -> DT${d}`, C("cred", mfW[m]).issueCredential(dtW[d].address, expiresAt));
   }
-  // DT -> RT: skip [0,0] (already exists), do DT0->RT1, DT1->RT1, DT2->RT2, DT3->RT3
-  const dtRt = [[0,1], [1,1], [2,2], [3,3]];
+  // DT -> RT: DT0->RT0, DT0->RT1, DT1->RT1, DT2->RT2, DT3->RT3
+  const dtRt = [[0,0], [0,1], [1,1], [2,2], [3,3]];
   for (const [d, r] of dtRt) {
     await tryTx(`DT${d} -> RT${r}`, C("cred", dtW[d]).issueCredential(rtW[r].address, expiresAt));
   }
 
-  // ── 3. Create products ─────────────────────────────────────────────────
+  // ── 3. Create 15 products ─────────────────────────────────────────────
   console.log("\n3. Creating products...");
   const pt = s => C("pt", s);
   const createdTopic = pt(root).interface.getEvent("ProductCreated").topicHash;
@@ -136,7 +129,7 @@ async function main() {
     return Number(pt(signer).interface.parseLog(log).args.childId);
   }
 
-  // ── MF0 products ("MF") ─────────────────────────────────────────────────
+  // ── MF0 products ───────────────────────────────────────────────────────
   const p1 = await create(mfW[0], "Angus Beef Ribeye - 12oz",   500,  "USDA Choice grade, dry-aged 21 days",          "MF-B001", "Pallet");
   console.log(`  #${p1} Angus Beef Ribeye (Pallet, 500)`);
   const p2 = await create(mfW[0], "Ground Beef 80/20 - 1lb",    1200, "Fresh ground, family pack",                     "MF-B002", "Pallet");
@@ -200,7 +193,6 @@ async function main() {
   console.log(`  #${p4case} NY Strip Case(150->100) split -> Box #${p4box} (50)`);
   const p4unit = await split(dtW[0], p4box, 10, "Unit");
   console.log(`  #${p4box} NY Strip Box(50->40) split -> Unit #${p4unit} (10)`);
-  // Ship the Unit to retailer
   await ship(dtW[0], p4unit, rtW[0]); await confirm(rtW[0], p4unit);
   console.log(`  #${p4unit} NY Strip Unit(10) -> delivered to ${keys.rt[0].name}`);
 

@@ -316,7 +316,7 @@ export default function Manufacturer() {
               </>}
             </Card>
 
-            <Card title="Your products" bodyClass="" actions={<Button variant="ghost" size="sm" onClick={() => { reloadAll(); partners.reload() }}>↻ Refresh</Button>}>
+            <Card title="Your products" actions={<Button variant="ghost" size="sm" onClick={() => { reloadAll(); partners.reload() }}>↻ Refresh</Button>}>
               <div style={{ marginBottom: 14 }}>
                 <FilterChips value={filter} onChange={setFilter} options={[
                   ['all', 'All', groups.all.length], ['stock', 'In stock', groups.stock.length], ['transit', 'In transit', groups.transit.length], ['returning', 'Returning', groups.returning.length],
@@ -324,19 +324,7 @@ export default function Manufacturer() {
                 ]} />
                 {shown && shown.length > 2 && <input className="input" style={{ marginTop: 8 }} placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} />}
               </div>
-              {(() => { const filtered = prodSearch.trim() ? (shown || []).filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : shown; return (
-              products.loading ? <Loading /> : products.error ? <Alert type="error">{products.error}</Alert>
-                : !filtered.length ? <Empty icon="📦" title={list.length ? 'Nothing in this view' : 'No products yet'}>{list.length ? (prodSearch.trim() ? 'No matches.' : 'Try another filter.') : 'Create your first product on the left.'}</Empty>
-                : filtered.map(p => (
-                  <ProductItem key={p.id} p={p} actions={actionsFor(p)}
-                    warn={rc.data?.[p.id]?.ok ? rc.data[p.id].reason : null}
-                    foot={p.status === 0 && mine(p) && (
-                      <div className="foot-actions">
-                        <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
-                        {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
-                      </div>
-                    )} />
-                ))) })}
+              <ProductList products={products} shown={shown} search={prodSearch} listLen={list.length} actionsFor={actionsFor} rc={rc} mine={mine} partners={partners} reloadAll={reloadAll} />
             </Card>
           </div>
         </div>
@@ -355,4 +343,23 @@ export default function Manufacturer() {
       {del.modal}
     </DashFrame>
   )
+}
+
+function ProductList({ products, shown, search, listLen, actionsFor, rc, mine, partners, reloadAll }) {
+  if (products.loading) return <Loading />
+  if (products.error) return <Alert type="error">{products.error}</Alert>
+  const filtered = search.trim()
+    ? (shown || []).filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(search.toLowerCase()))
+    : (shown || [])
+  if (!filtered.length) return <Empty icon="📦" title={listLen ? 'Nothing in this view' : 'No products yet'}>{listLen ? (search.trim() ? 'No matches.' : 'Try another filter.') : 'Create your first product above.'}</Empty>
+  return filtered.map(p => (
+    <ProductItem key={p.id} p={p} actions={actionsFor(p)}
+      warn={rc.data?.[p.id]?.ok ? rc.data[p.id].reason : null}
+      foot={p.status === 0 && mine(p) && (
+        <div className="foot-actions">
+          <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
+          {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+        </div>
+      )} />
+  ))
 }

@@ -107,7 +107,7 @@ library Custody {
 
     function checkSplit(Product storage p, address sender, uint256 qty, CredentialRegistry cred) external view {
         require(p.currentHolder == sender, "ProductTransfer: not current holder");
-        require(p.status == Status.InStock, "ProductTransfer: not in stock");
+        require(p.status == Status.InStock || p.status == Status.Delivered, "ProductTransfer: not in stock or delivered");
         require(qty > 0 && qty <= p.quantity, "ProductTransfer: invalid split quantity");
         require(cred.isCredentialValid(sender), "ProductTransfer: no valid credential");
     }

@@ -736,7 +736,7 @@ describe("v7 - four-level packaging (split + lineage)", () => {
     // Can't split while in transit
     await pt.connect(mf).shipTo(id, dt);
     await expect(pt.connect(mf).splitProduct(id, 3))
-      .to.be.revertedWith("ProductTransfer: not in stock");
+      .to.be.revertedWith("ProductTransfer: not in stock or delivered");
 
     // Can't split without a valid licence
     await pt.connect(mf).cancelShipment(id);

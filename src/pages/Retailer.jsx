@@ -80,47 +80,7 @@ export default function Retailer() {
       {tab === 'inventory' && (
         <Card title="In store" subtitle="Verify each product's full chain of custody, share its QR code with customers, or return it to the distributor." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
           {(inStore.length + returning.length) > 2 && <div style={{ marginBottom: 14 }}><input className="input" placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} /></div>}
-          {(() => { const allStore = [...inStore, ...returning]; const filtered = prodSearch.trim() ? allStore.filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : allStore; return (
-          inv.loading ? <Loading /> : inv.error ? <Alert type="error">{inv.error}</Alert>
-            : !filtered.length ? <Empty icon="🏪" title={allStore.length ? 'No matches' : 'No products in store'}>{allStore.length ? 'Try a different search.' : 'Accepted shipments appear here.'}</Empty>
-            : groupBy(filtered, distributorOf).map(([k, items]) => {
-              const dt = distributorOf(items[0])
-              return (
-                <GroupBox key={k} address={dt} title="Distributor" count={items.length} extra={<PairPill issuer={dt} holder={s.address} />}>
-                  {groupBy(items, p => p.manufacturer).map(([mk, sub]) => {
-                    const mf = sub[0].manufacturer
-                    const who = d.get(mf)
-                    const storeCount = sub.filter(p => p.status === 2).length
-                    const back = sub.filter(p => p.status === 1).length
-                    return (
-                      <div className="subgroup" key={mk}>
-                        <div className="subgroup-head">
-                          <Entity address={mf} name={who?.company} role={who?.role} size={26}
-                            sub={['Manufacturer', storeCount && `${storeCount} in store`, back && `${back} being returned`].filter(Boolean).join(' · ')} />
-                          <span className="tab-count">{sub.length}</span>
-                        </div>
-                        {sub.map(p => {
-                          const a = audits[p.id]
-                          return (
-                            <ProductItem key={p.id} p={p}
-                              actions={<>
-                                {buttons(p)}
-                                {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
-                                {p.status === 2 && <Button size="sm" variant="success" disabled={!!busy} loading={busy === 'sold:' + p.id} onClick={() => markSold(p)}>Mark as sold</Button>}
-                                {p.status === 2 && ret.button(p)}
-                                {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
-                              </>}
-                              foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
-                            />
-                          )
-                        })}
-                      </div>
-                    )
-                  })}
-                </GroupBox>
-              )
-            }))
-          })}
+          <StoreList inv={inv} inStore={inStore} returning={returning} search={prodSearch} audits={audits} buttons={buttons} verify={verify} markSold={markSold} ret={ret} cancel={cancel} busy={busy} address={s.address} />
         </Card>
       )}
 
@@ -149,4 +109,54 @@ export default function Retailer() {
       {ret.modal}
     </DashFrame>
   )
+}
+
+function StoreList({ inv, inStore, returning, search, audits, buttons, verify, markSold, ret, cancel, busy, address }) {
+  const d = useDirectory()
+  const s = useSession()
+  if (inv.loading) return <Loading />
+  if (inv.error) return <Alert type="error">{inv.error}</Alert>
+  const allStore = [...inStore, ...returning]
+  const filtered = search.trim()
+    ? allStore.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(search.toLowerCase()))
+    : allStore
+  if (!filtered.length) return <Empty icon="🏪" title={allStore.length ? 'No matches' : 'No products in store'}>{allStore.length ? 'Try a different search.' : 'Accepted shipments appear here.'}</Empty>
+  const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
+  return groupBy(filtered, distributorOf).map(([k, items]) => {
+    const dt = distributorOf(items[0])
+    return (
+      <GroupBox key={k} address={dt} title="Distributor" count={items.length} extra={<PairPill issuer={dt} holder={address} />}>
+        {groupBy(items, p => p.manufacturer).map(([mk, sub]) => {
+          const mf = sub[0].manufacturer
+          const who = d.get(mf)
+          const storeCount = sub.filter(p => p.status === 2).length
+          const back = sub.filter(p => p.status === 1).length
+          return (
+            <div className="subgroup" key={mk}>
+              <div className="subgroup-head">
+                <Entity address={mf} name={who?.company} role={who?.role} size={26}
+                  sub={['Manufacturer', storeCount && `${storeCount} in store`, back && `${back} being returned`].filter(Boolean).join(' · ')} />
+                <span className="tab-count">{sub.length}</span>
+              </div>
+              {sub.map(p => {
+                const a = audits[p.id]
+                return (
+                  <ProductItem key={p.id} p={p}
+                    actions={<>
+                      {buttons(p)}
+                      {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
+                      {p.status === 2 && <Button size="sm" variant="success" disabled={!!busy} loading={busy === 'sold:' + p.id} onClick={() => markSold(p)}>Mark as sold</Button>}
+                      {p.status === 2 && ret.button(p)}
+                      {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
+                    </>}
+                    foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                  />
+                )
+              })}
+            </div>
+          )
+        })}
+      </GroupBox>
+    )
+  })
 }

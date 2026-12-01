@@ -162,27 +162,7 @@ export default function Distributor() {
               ]} />
               {shown && shown.length > 2 && <input className="input" style={{ marginTop: 8 }} placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} />}
             </div>
-            {(() => { const filtered = prodSearch.trim() ? (shown || []).filter(p => p.name.toLowerCase().includes(prodSearch.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(prodSearch.toLowerCase())) : shown; const filteredBoxes = groupBy(filtered, p => p.manufacturer); return (
-            held.loading ? <Loading /> : held.error ? <Alert type="error">{held.error}</Alert>
-              : !filtered.length ? <Empty icon="📦" title="Nothing here yet">{prodSearch.trim() ? 'No matches.' : 'Accepted shipments appear in your inventory, grouped by manufacturer.'}</Empty>
-              : filteredBoxes.map(([k, items]) => {
-                const mf = items[0].manufacturer
-                const lic = licFrom(mf)
-                const ok = lic?.active
-                return (
-                  <GroupBox key={k} address={mf} title="Manufacturer" count={items.length} extra={<PairPill issuer={mf} holder={s.address} />}>
-                    {!ok && (
-                      <div style={{ marginBottom: 10 }}>
-                        <Alert type="warning" title={`Your licence from ${d.name(mf)} is ${lic ? lic.status : 'missing'}`}>
-                          You cannot ship these products to retailers. Return them, or ask {d.name(mf)} to renew your licence - they can also call them back.
-                        </Alert>
-                      </div>
-                    )}
-                    {subGroups(items).map(([dk, sub]) => renderSub(dk, sub, mf))}
-                  </GroupBox>
-                )
-              }))
-            })}
+            <InventoryList held={held} shown={shown} search={prodSearch} licFrom={licFrom} subGroups={subGroups} renderSub={renderSub} address={s.address} />
           </Card>
         </div>
       )}
@@ -194,4 +174,31 @@ export default function Distributor() {
       {ret.modal}
     </DashFrame>
   )
+}
+
+function InventoryList({ held, shown, search, licFrom, subGroups, renderSub, address }) {
+  const d = useDirectory()
+  if (held.loading) return <Loading />
+  if (held.error) return <Alert type="error">{held.error}</Alert>
+  const filtered = search.trim()
+    ? (shown || []).filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(search.toLowerCase()))
+    : (shown || [])
+  if (!filtered.length) return <Empty icon="📦" title="Nothing here yet">{search.trim() ? 'No matches.' : 'Accepted shipments appear in your inventory, grouped by manufacturer.'}</Empty>
+  return groupBy(filtered, p => p.manufacturer).map(([k, items]) => {
+    const mf = items[0].manufacturer
+    const lic = licFrom(mf)
+    const ok = lic?.active
+    return (
+      <GroupBox key={k} address={mf} title="Manufacturer" count={items.length} extra={<PairPill issuer={mf} holder={address} />}>
+        {!ok && (
+          <div style={{ marginBottom: 10 }}>
+            <Alert type="warning" title={`Your licence from ${d.name(mf)} is ${lic ? lic.status : 'missing'}`}>
+              You cannot ship these products to retailers. Return them, or ask {d.name(mf)} to renew your licence - they can also call them back.
+            </Alert>
+          </div>
+        )}
+        {subGroups(items).map(([dk, sub]) => renderSub(dk, sub, mf))}
+      </GroupBox>
+    )
+  })
 }

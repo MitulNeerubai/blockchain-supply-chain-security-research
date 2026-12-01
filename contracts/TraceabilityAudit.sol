@@ -70,19 +70,38 @@ contract TraceabilityAudit {
             r.failReason = "Incomplete chain: no confirmed shipment to the retailer"; return r;
         }
         // The Distributor received it from the Manufacturer before that.
+        // For split children, the MF → DT shipment lives on the root parent's history.
         bool haveMf;
-        uint256 mfIdx;
-        for (uint256 i = last; i > 0; i--) {
-            Custody.TransferRecord memory x = h[i - 1];
-            if (x.kind == Custody.Kind.Ship && x.confirmed && !x.cancelled && x.from == p.manufacturer && x.to == h[last].from) {
-                haveMf = true; mfIdx = i - 1; break;
+        uint256 mfTimestamp;
+        {
+            // First check this product's own history
+            for (uint256 i = last; i > 0; i--) {
+                Custody.TransferRecord memory x = h[i - 1];
+                if (x.kind == Custody.Kind.Ship && x.confirmed && !x.cancelled && x.from == p.manufacturer && x.to == h[last].from) {
+                    haveMf = true; mfTimestamp = x.timestamp; break;
+                }
+            }
+            // Walk up the parent chain for split children
+            if (!haveMf) {
+                uint256 ancestor = productTransfer.getParent(productId);
+                while (ancestor != 0) {
+                    Custody.TransferRecord[] memory ah = productTransfer.getTransferHistory(ancestor);
+                    for (uint256 i = ah.length; i > 0; i--) {
+                        Custody.TransferRecord memory x = ah[i - 1];
+                        if (x.kind == Custody.Kind.Ship && x.confirmed && !x.cancelled && x.from == p.manufacturer && x.to == h[last].from) {
+                            haveMf = true; mfTimestamp = x.timestamp; break;
+                        }
+                    }
+                    if (haveMf) break;
+                    ancestor = productTransfer.getParent(ancestor);
+                }
             }
         }
         if (!haveMf) { r.failReason = "Incomplete chain: no confirmed shipment from the manufacturer to the distributor"; return r; }
 
         r.distributor          = h[last].from;
         r.retailer             = h[last].to;
-        r.shippedToDistributor = h[mfIdx].timestamp;
+        r.shippedToDistributor = mfTimestamp;
         r.shippedToRetailer    = h[last].timestamp;
 
         // Roles (registered on-chain, cannot change)

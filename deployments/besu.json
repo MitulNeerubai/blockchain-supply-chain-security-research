@@ -3396,7 +3396,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0x4511129A98437BE7bd02069A7242fa9261cB9500",
+      "address": "0x6399989496cB683Aa17D1dBba3E50CBDBB5Df1e0",
       "abi": [
         {
           "inputs": [

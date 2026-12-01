@@ -118,6 +118,7 @@ export function SplitForm({ product, onSplit }) {
   const s = useSession()
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
+  const [confirm, setConfirm] = useState(false)
   const [qty1, setQty1] = useState('')
   const [qty2, setQty2] = useState('')
   const curLevel = product.packagingLevel || 'Pallet'
@@ -133,6 +134,9 @@ export function SplitForm({ product, onSplit }) {
   const ok2 = qty2 === '' || (n2 >= 1 && Number.isInteger(n2))
   const valid = ok1 && ok2 && total >= 1 && total <= max
   const key = 'split:' + product.id
+  const targetIdx = PACKAGING_LEVELS.indexOf(pkg)
+  const skipped = PACKAGING_LEVELS.slice(levelIdx + 1, targetIdx)
+  const skipping = skipped.length > 0
 
   if (!availLevels.length) return null
 
@@ -163,11 +167,15 @@ export function SplitForm({ product, onSplit }) {
   }
 
   async function doSplit() {
+    if (skipping && !confirm) { setConfirm(true); return }
+    setConfirm(false)
     const ok = await splitOne(n1)
     if (ok && qty2 !== '' && n2 >= 1) await splitOne(n2)
     setQty1(''); setQty2(''); setOpen(false)
     await onSplit?.()
   }
+
+  function close() { setOpen(false); setConfirm(false); setQty1(''); setQty2('') }
 
   if (!open) return (
     <div className="split-hint">
@@ -183,7 +191,7 @@ export function SplitForm({ product, onSplit }) {
       </div>
       <div className="row" style={{ justifyContent: 'center', gap: 8, marginBottom: 10 }}>
         <span className="small" style={{ whiteSpace: 'nowrap' }}>Split into</span>
-        <select className="select" value={pkg} onChange={e => setPkg(e.target.value)} style={{ maxWidth: 120 }}>
+        <select className="select" value={pkg} onChange={e => { setPkg(e.target.value); setConfirm(false) }} style={{ maxWidth: 120 }}>
           {availLevels.map(l => <option key={l} value={l}>{l}s</option>)}
         </select>
       </div>
@@ -201,11 +209,21 @@ export function SplitForm({ product, onSplit }) {
       </div>
       {total > 0 && remaining > 0 && <div className="small muted" style={{ textAlign: 'center' }}>{remaining} units stay in the original {curLevel.toLowerCase()}</div>}
       {total > max && <div className="field-error" style={{ textAlign: 'center' }}>Total ({total}) exceeds available ({max})</div>}
+      {confirm && <Modal title="Skip packaging levels?" onClose={() => setConfirm(false)} width={440}>
+        <div className="stack">
+          <p>You are splitting a <b>{curLevel}</b> directly into <b>{pkg}s</b>, skipping {skipped.map(l => l + 's').join(' and ')}.</p>
+          <p className="muted">This is allowed, but the intermediate levels won't appear in the packaging chain.</p>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <Button variant="ghost" onClick={() => setConfirm(false)}>Go back</Button>
+            <Button variant="secondary" loading={busy === key} onClick={doSplit}>Yes, split into {pkg.toLowerCase()}s</Button>
+          </div>
+        </div>
+      </Modal>}
       <div className="row" style={{ justifyContent: 'center', marginTop: 8, gap: 8 }}>
         <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={doSplit}>
           ✂ Split{qty2 !== '' && n2 >= 1 ? ` into 2 ${pkg.toLowerCase()}s` : ''}
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setQty1(''); setQty2('') }}>Cancel</Button>
+        <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
       </div>
     </div>
   )

@@ -32,7 +32,7 @@ export default function Distributor() {
   const mine = p => sameAddr(p.holder, s.address)
   const isReturn = p => p.status === 1 && p.last?.kind === KIND.RETURN
   const groups = {
-    stock: list.filter(p => mine(p) && p.status === 0),
+    stock: list.filter(p => mine(p) && p.status === 0 && Number(p.quantity) > 0),
     transit: list.filter(p => mine(p) && p.status === 1 && !isReturn(p)),
     returning: list.filter(p => mine(p) && isReturn(p)),
     retail: list.filter(p => !mine(p) && (p.status === 2 || p.status === 4) && d.get(p.holder)?.role === 'Retailer'),

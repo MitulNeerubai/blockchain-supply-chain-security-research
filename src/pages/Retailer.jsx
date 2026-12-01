@@ -26,7 +26,7 @@ export default function Retailer() {
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
   const list = inv.data || []
-  const inStore = list.filter(p => p.status === 2)
+  const inStore = list.filter(p => p.status === 2 && Number(p.quantity) > 0)
   const soldList = list.filter(p => p.status === 4)
   const returning = list.filter(p => p.status === 1)
   const verifiedCount = Object.values(audits).filter(a => a?.verified).length

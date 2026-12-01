@@ -44,7 +44,7 @@ export default function Manufacturer() {
   const isReturn = p => p.status === 1 && p.last?.kind === KIND.RETURN
   const groups = {
     all: list.filter(p => p.status !== 3),
-    stock: list.filter(p => p.status === 0 && mine(p)),
+    stock: list.filter(p => p.status === 0 && mine(p) && Number(p.quantity) > 0),
     transit: list.filter(p => p.status === 1 && !isReturn(p)),
     returning: list.filter(isReturn),
     downstream: list.filter(p => p.status === 0 && !mine(p)),

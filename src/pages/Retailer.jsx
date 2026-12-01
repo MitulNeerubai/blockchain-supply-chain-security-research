@@ -8,7 +8,7 @@ import { LicenceApply, LicenceBanner, useStanding } from '../components/Licences
 import { AuditVerdict, ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
-import { GroupBox, IncomingList, PairPill, ProductItem, groupBy, useIncoming, useProductModals, useReturn } from '../components/ProductList'
+import { GroupBox, IncomingList, PairPill, ProductItem, SplitForm, groupBy, useIncoming, useProductModals, useReturn } from '../components/ProductList'
 
 /** The distributor a retailer's product came from. */
 const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
@@ -149,7 +149,10 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, m
                       {p.status === 2 && ret.button(p)}
                       {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                     </>}
-                    foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                    foot={<>
+                      {a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                      {p.status === 2 && Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+                    </>}
                   />
                 )
               })}

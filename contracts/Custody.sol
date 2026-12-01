@@ -96,10 +96,20 @@ library Custody {
         require(recipientOk(p, h, cred, did), "ProductTransfer: your licence for this shipment is not active");
     }
 
-    function checkSold(Product storage p, address sender, DIDRegistry did) external view {
+    function doSell(Product storage p, uint256 qty, address sender, DIDRegistry did) external {
         require(p.currentHolder == sender, "ProductTransfer: not current holder");
         require(p.status == Status.Delivered, "ProductTransfer: product is not delivered");
         require(did.hasRole(sender, "Retailer"), "ProductTransfer: only Retailers can mark products as sold");
+        require(qty > 0 && qty <= p.quantity, "ProductTransfer: invalid sell quantity");
+        p.quantity -= qty;
+        if (p.quantity == 0) p.status = Status.Sold;
+    }
+
+    function checkSplit(Product storage p, address sender, uint256 qty, CredentialRegistry cred) external view {
+        require(p.currentHolder == sender, "ProductTransfer: not current holder");
+        require(p.status == Status.InStock, "ProductTransfer: not in stock");
+        require(qty > 0 && qty <= p.quantity, "ProductTransfer: invalid split quantity");
+        require(cred.isCredentialValid(sender), "ProductTransfer: no valid credential");
     }
 
     function checkRecall(Product storage p, TransferRecord[] storage h, address sender, CredentialRegistry cred, DIDRegistry did) external view {

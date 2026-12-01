@@ -730,8 +730,6 @@ describe("v7 - four-level packaging (split + lineage)", () => {
       .to.be.revertedWith("ProductTransfer: not current holder");
     await expect(pt.connect(mf).splitProduct(id, 0))
       .to.be.revertedWith("ProductTransfer: invalid split quantity");
-    await expect(pt.connect(mf).splitProduct(id, 10))
-      .to.be.revertedWith("ProductTransfer: invalid split quantity");
     await expect(pt.connect(mf).splitProduct(id, 11))
       .to.be.revertedWith("ProductTransfer: invalid split quantity");
 
@@ -771,5 +769,45 @@ describe("v7 - four-level packaging (split + lineage)", () => {
     const tx = await pt.connect(mf).splitProduct(id, 5);
     const rc = await tx.wait();
     expect(rc.gasUsed).to.be.lessThan(700_000n);
+  });
+
+  it("full-quantity split: parent goes to 0, child gets all", async () => {
+    const { pt, mf } = await fullChain();
+    const id = await createProduct(pt, mf, "Full Split", "FS-001");
+    const rc = await (await pt.connect(mf).splitProduct(id, 10)).wait();
+    const child = pt.interface.parseLog(rc.logs.find(l => { try { return l.topics[0] === pt.interface.getEvent("ProductSplit").topicHash; } catch { return false; } })).args.childId;
+    expect((await pt.getProduct(id)).quantity).to.equal(0n);
+    expect((await pt.getProduct(child)).quantity).to.equal(10n);
+  });
+
+  it("sellQuantity: partial sell reduces qty, full sell marks as Sold", async () => {
+    const { pt, mf, dt, rt } = await fullChain();
+    const id = await createProduct(pt, mf, "Sell Test", "SL-001");
+    await pt.connect(mf).shipTo(id, dt); await pt.connect(dt).confirmReceipt(id);
+    await pt.connect(dt).shipTo(id, rt); await pt.connect(rt).confirmReceipt(id);
+
+    await pt.connect(rt).sellQuantity(id, 3);
+    let p = await pt.getProduct(id);
+    expect(p.quantity).to.equal(7n);
+    expect(p.status).to.equal(2n);
+
+    await pt.connect(rt).sellQuantity(id, 7);
+    p = await pt.getProduct(id);
+    expect(p.quantity).to.equal(0n);
+    expect(p.status).to.equal(4n);
+  });
+
+  it("sellQuantity rejects invalid amounts and non-retailers", async () => {
+    const { pt, mf, dt, rt } = await fullChain();
+    const id = await createProduct(pt, mf, "Bad Sell", "BS-001");
+    await pt.connect(mf).shipTo(id, dt); await pt.connect(dt).confirmReceipt(id);
+    await pt.connect(dt).shipTo(id, rt); await pt.connect(rt).confirmReceipt(id);
+
+    await expect(pt.connect(rt).sellQuantity(id, 0))
+      .to.be.revertedWith("ProductTransfer: invalid sell quantity");
+    await expect(pt.connect(rt).sellQuantity(id, 11))
+      .to.be.revertedWith("ProductTransfer: invalid sell quantity");
+    await expect(pt.connect(dt).sellQuantity(id, 5))
+      .to.be.revertedWith("ProductTransfer: not current holder");
   });
 });

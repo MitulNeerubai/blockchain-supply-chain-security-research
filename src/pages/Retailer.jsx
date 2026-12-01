@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { loadAudit, loadProducts, reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, errMsg, sameAddr } from '../lib/format'
-import { Alert, Button, Card, Empty, Entity, Loading, Stat, Tabs } from '../components/ui'
+import { Alert, Button, Card, Empty, Entity, Field, Loading, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, useStanding } from '../components/Licences'
 import { AuditVerdict, ProductLookup } from '../components/Products'
@@ -33,7 +33,6 @@ export default function Retailer() {
   const reloadAll = () => Promise.all([inv.reload(), incoming.reload()])
   const ret = useReturn(reloadAll)
   const cancel = p => run('cancel:' + p.id, () => s.write.pt.cancelShipment(p.id), { success: 'Return cancelled - product is back in your store.', onDone: reloadAll })
-  const markSold = p => run('sold:' + p.id, () => s.write.pt.markSold(p.id), { success: `"${p.name}" marked as sold.`, onDone: reloadAll })
 
   async function verify(p) {
     setAudits(a => ({ ...a, [p.id]: 'loading' }))
@@ -80,7 +79,7 @@ export default function Retailer() {
       {tab === 'inventory' && (
         <Card title="In store" subtitle="Verify each product's full chain of custody, share its QR code with customers, or return it to the distributor." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
           {(inStore.length + returning.length) > 2 && <div style={{ marginBottom: 14 }}><input className="input" placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} /></div>}
-          <StoreList inv={inv} inStore={inStore} returning={returning} search={prodSearch} audits={audits} buttons={buttons} verify={verify} markSold={markSold} ret={ret} cancel={cancel} busy={busy} address={s.address} />
+          <StoreList inv={inv} inStore={inStore} returning={returning} search={prodSearch} audits={audits} buttons={buttons} verify={verify} ret={ret} cancel={cancel} busy={busy} address={s.address} reloadAll={reloadAll} />
         </Card>
       )}
 
@@ -111,7 +110,42 @@ export default function Retailer() {
   )
 }
 
-function StoreList({ inv, inStore, returning, search, audits, buttons, verify, markSold, ret, cancel, busy, address }) {
+function SellForm({ product, onSold }) {
+  const s = useSession()
+  const { run, busy } = useTx()
+  const [open, setOpen] = useState(false)
+  const [qty, setQty] = useState('')
+  const max = Number(product.quantity)
+  const n = Number(qty)
+  const valid = n >= 1 && n <= max && Number.isInteger(n)
+  const key = 'sell:' + product.id
+
+  const sell = async e => {
+    e.preventDefault()
+    const call = n === max
+      ? () => s.write.pt.markSold(product.id)
+      : () => s.write.pt.sellQuantity(product.id, n)
+    await run(key, call, {
+      success: n === max ? `"${product.name}" fully sold (${n} units).` : `Sold ${n} of ${max} units from "${product.name}".`,
+      onDone: () => { setQty(''); setOpen(false); onSold?.() },
+    })
+  }
+
+  if (!open) return <Button size="sm" variant="success" onClick={() => { setOpen(true); setQty(String(max)) }}>Sell</Button>
+  return (
+    <form className="split-form" onSubmit={sell} style={{ marginTop: 8 }}>
+      <Field label={`Sell units (max ${max})`}>
+        <div className="row">
+          <input className="input grow" type="number" min={1} max={max} value={qty} onChange={e => setQty(e.target.value)} autoFocus style={{ width: 90 }} />
+          <Button size="sm" variant="success" disabled={!valid} loading={busy === key}>Sell {n === max ? 'all' : n || '...'}</Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>Cancel</Button>
+        </div>
+      </Field>
+    </form>
+  )
+}
+
+function StoreList({ inv, inStore, returning, search, audits, buttons, verify, ret, cancel, busy, address, reloadAll }) {
   const d = useDirectory()
   const s = useSession()
   if (inv.loading) return <Loading />
@@ -145,7 +179,7 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, m
                     actions={<>
                       {buttons(p)}
                       {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
-                      {p.status === 2 && <Button size="sm" variant="success" disabled={!!busy} loading={busy === 'sold:' + p.id} onClick={() => markSold(p)}>Mark as sold</Button>}
+                      {p.status === 2 && <SellForm product={p} onSold={reloadAll} />}
                       {p.status === 2 && ret.button(p)}
                       {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                     </>}

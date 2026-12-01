@@ -122,7 +122,7 @@ export function SplitForm({ product, onSplit }) {
   const [qty, setQty] = useState('')
   const childLevel = NEXT_LEVEL[product.packagingLevel] || null
   const [pkg, setPkg] = useState(childLevel || 'Box')
-  const max = Number(product.quantity) - 1
+  const max = Number(product.quantity)
   const n = Number(qty)
   const valid = n >= 1 && n <= max && Number.isInteger(n)
   const error = qty !== '' && !valid

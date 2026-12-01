@@ -51,7 +51,7 @@ contract ProductTransfer is ERC721 {
     event ProductForceRecalled(uint256 indexed id, address indexed by, address indexed from);
     event ProductReclaimed(uint256 indexed id, address indexed from, address indexed to, string reason);
     event ProductSplit(uint256 indexed parentId, uint256 indexed childId, uint256 quantity, address indexed by);
-    event ProductSold(uint256 indexed id, address indexed retailer);
+    event ProductSold(uint256 indexed id, address indexed retailer, uint256 quantity);
 
     constructor(address _credRegistry, address _didRegistry, address _auditLog)
         ERC721("Supply Chain Product", "SCP")
@@ -239,10 +239,7 @@ contract ProductTransfer is ERC721 {
 
     function _splitProduct(uint256 productId, uint256 qty, string memory childCID) internal returns (uint256 childId) {
         Custody.Product storage p = _products[productId];
-        require(p.currentHolder == msg.sender, "ProductTransfer: not current holder");
-        require(p.status == Custody.Status.InStock, "ProductTransfer: not in stock");
-        require(qty > 0 && qty < p.quantity, "ProductTransfer: invalid split quantity");
-        require(credRegistry.isCredentialValid(msg.sender), "ProductTransfer: no valid credential");
+        Custody.checkSplit(p, msg.sender, qty, credRegistry);
 
         p.quantity -= qty;
 
@@ -273,13 +270,20 @@ contract ProductTransfer is ERC721 {
     }
 
     // ── Mark as sold ─────────────────────────────────────────────────────────
-    /// @notice Retailer marks a delivered product as sold to a customer.
+    /// @notice Retailer sells the entire product.
     function markSold(uint256 productId) external productExists(productId) {
         Custody.Product storage p = _products[productId];
-        Custody.checkSold(p, msg.sender, didRegistry);
-        p.status = Custody.Status.Sold;
+        uint256 qty = p.quantity;
+        Custody.doSell(p, qty, msg.sender, didRegistry);
         _log("PRODUCT_SOLD", productId);
-        emit ProductSold(productId, msg.sender);
+        emit ProductSold(productId, msg.sender, qty);
+    }
+
+    /// @notice Retailer sells `qty` units; when all are sold the product is marked Sold.
+    function sellQuantity(uint256 productId, uint256 qty) external productExists(productId) {
+        Custody.doSell(_products[productId], qty, msg.sender, didRegistry);
+        _log("PRODUCT_SOLD", productId);
+        emit ProductSold(productId, msg.sender, qty);
     }
 
     // ── Views ───────────────────────────────────────────────────────────────

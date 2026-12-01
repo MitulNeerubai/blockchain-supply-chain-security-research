@@ -170,10 +170,11 @@ async function main() {
   // ── 4. Move products through supply chain ──────────────────────────────
   console.log("\n4. Moving products through supply chain...");
 
-  // P1: MF0 -> DT0 -> RT0 (DELIVERED)
+  // P1: MF0 -> DT0 -> RT0 (DELIVERED), then partial sell (sell-by-quantity demo)
   await ship(mfW[0], p1, dtW[0]); await confirm(dtW[0], p1);
   await ship(dtW[0], p1, rtW[0]); await confirm(rtW[0], p1);
-  console.log(`  #${p1} Angus Ribeye -> delivered to ${keys.rt[0].name}`);
+  await (await pt(rtW[0]).sellQuantity(p1, 150)).wait();
+  console.log(`  #${p1} Angus Ribeye -> delivered to ${keys.rt[0].name}, sold 150 of 500 (350 left)`);
 
   // P2: MF0 -> DT0 -> RT1 (SOLD)
   await ship(mfW[0], p2, dtW[0]); await confirm(dtW[0], p2);
@@ -231,9 +232,10 @@ async function main() {
   await (await pt(rtW[2]).returnToSender(p11, "Quality issue - discoloration noticed")).wait();
   console.log(`  #${p11} Beef Tenderloin -> returned by ${keys.rt[2].name}`);
 
-  // P12: MF2 -> DT2 (AT DISTRIBUTOR)
+  // P12: MF2 -> DT2, full-quantity split (parent goes to qty 0)
   await ship(mfW[2], p12, dtW[2]); await confirm(dtW[2], p12);
-  console.log(`  #${p12} Flank Steak -> at distributor ${keys.dt[2].name}`);
+  const p12case = await split(dtW[2], p12, 600, "Case");
+  console.log(`  #${p12} Flank Steak Pallet(600->0) FULL SPLIT -> Case #${p12case} (600) at ${keys.dt[2].name}`);
 
   // P13: MF3 -> DT3 -> RT3 (IN TRANSIT TO RT)
   await ship(mfW[3], p13, dtW[3]); await confirm(dtW[3], p13);
@@ -261,19 +263,21 @@ async function main() {
   console.log("DEMO DATA SEEDED");
   console.log("=".repeat(55));
   console.log(`Companies: 2 LG + 4 MF + 4 DT + 4 RT + 1 applicant`);
-  console.log(`Products:  15 original + 4 split children = 19 total`);
+  console.log(`Products:  15 original + 5 split children = 20 total`);
   console.log("");
   console.log("Product stages:");
   console.log("  At manufacturer:           2");
   console.log("  In transit to distributor:  1");
   console.log("  At distributor:            4  (+ split children)");
   console.log("  In transit to retailer:    1");
-  console.log("  At retailer (delivered):   5  (+ Unit from split)");
+  console.log("  At retailer (delivered):   5  (1 partial-sold, + Unit from split)");
   console.log("  Sold:                      1");
   console.log("  Returned:                  1");
   console.log("");
-  console.log("4-level split chain:");
-  console.log("  Pallet(400) -> Case(150) -> Box(50) -> Unit(10)");
+  console.log("Demos:");
+  console.log("  4-level split: Pallet(400) -> Case(150) -> Box(50) -> Unit(10)");
+  console.log("  Full-qty split: Flank Steak(600) -> Case(600), parent qty=0");
+  console.log("  Sell-by-qty: Angus Ribeye sold 150 of 500, 350 remaining");
   console.log("=".repeat(55));
 }
 

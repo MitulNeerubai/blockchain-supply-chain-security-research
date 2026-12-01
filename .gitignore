@@ -34,3 +34,6 @@ emails.json
 
 # local-chain benchmark artifacts
 deployments/localhost.json
+
+# Demo wallet private keys (never commit)
+demo-wallets.json

@@ -358,7 +358,7 @@ function ProductList({ products, shown, search, listLen, actionsFor, rc, mine, p
       foot={p.status === 0 && mine(p) && (
         <div className="foot-actions">
           <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
-          {Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+          {Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
         </div>
       )} />
   ))

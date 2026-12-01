@@ -112,25 +112,31 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
 }
 
 export const PACKAGING_LEVELS = ['Pallet', 'Case', 'Box', 'Unit']
-const NEXT_LEVEL = { Pallet: 'Case', Case: 'Box', Box: 'Unit' }
 
-/** Split a product into two (four-level packaging). Collapsible to reduce clutter. */
+/** Split a product into one or two children. Dropdown to pick any level below current. */
 export function SplitForm({ product, onSplit }) {
   const s = useSession()
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
-  const [qty, setQty] = useState('')
-  const childLevel = NEXT_LEVEL[product.packagingLevel] || null
-  const [pkg, setPkg] = useState(childLevel || 'Box')
+  const [qty1, setQty1] = useState('')
+  const [qty2, setQty2] = useState('')
+  const curLevel = product.packagingLevel || 'Pallet'
+  const levelIdx = PACKAGING_LEVELS.indexOf(curLevel)
+  const availLevels = PACKAGING_LEVELS.slice(levelIdx + 1)
+  const [pkg, setPkg] = useState(availLevels[0] || 'Unit')
   const max = Number(product.quantity)
-  const n = Number(qty)
-  const valid = n >= 1 && n <= max && Number.isInteger(n)
-  const error = qty !== '' && !valid
-    ? (n > max ? `Max ${max} (product has ${product.quantity} units)` : n < 1 ? 'Enter at least 1' : !Number.isInteger(n) ? 'Whole numbers only' : '')
-    : ''
+  const n1 = Number(qty1)
+  const n2 = qty2 === '' ? 0 : Number(qty2)
+  const total = (qty1 !== '' ? n1 : 0) + (qty2 !== '' ? n2 : 0)
+  const remaining = max - total
+  const ok1 = qty1 !== '' && n1 >= 1 && Number.isInteger(n1)
+  const ok2 = qty2 === '' || (n2 >= 1 && Number.isInteger(n2))
+  const valid = ok1 && ok2 && total >= 1 && total <= max
   const key = 'split:' + product.id
 
-  async function split() {
+  if (!availLevels.length) return null
+
+  async function splitOne(qty) {
     let pointer = ''
     let pendingDEK = null
     let pendingCID = null
@@ -138,7 +144,7 @@ export function SplitForm({ product, onSplit }) {
       const ref = await uploadHybridJSON(s.signer, {
         type: 'packaging', packagingLevel: pkg,
         parentId: Number(product.id), productName: product.name,
-        quantitySplit: n, parentQuantityBefore: Number(product.quantity),
+        quantitySplit: qty, parentQuantityBefore: Number(product.quantity),
         batchNumber: product.batchNumber, manufacturer: product.manufacturer,
         splitBy: s.address, splitAt: new Date().toISOString(),
       })
@@ -146,31 +152,61 @@ export function SplitForm({ product, onSplit }) {
       pendingDEK = ref.dek
       pendingCID = ref.cid
     } catch { /* IPFS is supplementary */ }
-    await run(key, () => s.write.pt['splitProduct(uint256,uint256,string)'](product.id, n, pointer), {
-      success: `Split ${n} unit${n > 1 ? 's' : ''} from "${product.name}" into a new ${pkg.toLowerCase()}${pointer ? ' with IPFS record' : ''}.`,
-      onDone: async () => {
-        if (pendingDEK && pendingCID) {
-          try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
-          catch (e) { console.warn('Could not store wrapped key for split:', e) }
-        }
-        setQty(''); setOpen(false); await onSplit?.()
-      },
+    const ok = await run(key, () => s.write.pt['splitProduct(uint256,uint256,string)'](product.id, qty, pointer), {
+      success: `Split ${qty} unit${qty > 1 ? 's' : ''} into a new ${pkg.toLowerCase()}.`,
     })
+    if (ok && pendingDEK && pendingCID) {
+      try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
+      catch (e) { console.warn('Could not store wrapped key for split:', e) }
+    }
+    return ok
   }
 
-  if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split into {childLevel ? childLevel + 's' : 'smaller packages'}</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
+  async function doSplit() {
+    const ok = await splitOne(n1)
+    if (ok && qty2 !== '' && n2 >= 1) await splitOne(n2)
+    setQty1(''); setQty2(''); setOpen(false)
+    await onSplit?.()
+  }
+
+  if (!open) return (
+    <div className="split-hint">
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split into smaller packages</Button>
+      <span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span>
+    </div>
+  )
+
   return (
-    <div className="split-form">
-      <div className="ship-row">
-        <span className="pill pill-blue" style={{ whiteSpace: 'nowrap' }}>{childLevel || pkg}</span>
-        <input className={`input${error ? ' invalid' : ''}`} type="number" min="1" max={max} step="1" placeholder={`1-${max} units`}
-          value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 150 }} />
-        <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={split}>
-          Split
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setQty('') }}>Cancel</Button>
+    <div className="split-form" style={{ padding: '10px 0' }}>
+      <div style={{ textAlign: 'center', marginBottom: 8 }}>
+        <span className="pill pill-blue" style={{ fontSize: 13 }}>{curLevel} - {max} units</span>
       </div>
-      {error && <span className="field-error">{error}</span>}
+      <div className="row" style={{ justifyContent: 'center', gap: 8, marginBottom: 10 }}>
+        <span className="small" style={{ whiteSpace: 'nowrap' }}>Split into</span>
+        <select className="select" value={pkg} onChange={e => setPkg(e.target.value)} style={{ maxWidth: 120 }}>
+          {availLevels.map(l => <option key={l} value={l}>{l}s</option>)}
+        </select>
+      </div>
+      <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 6 }}>
+        <div style={{ textAlign: 'center' }}>
+          <input className="input" type="number" min="1" max={max} step="1" placeholder="Qty"
+            value={qty1} onChange={e => setQty1(e.target.value)} style={{ width: 90, textAlign: 'center' }} autoFocus />
+          <div className="small muted" style={{ marginTop: 2 }}>{pkg} 1</div>
+        </div>
+        <div style={{ textAlign: 'center' }}>
+          <input className="input" type="number" min="1" max={Math.max(0, max - n1)} step="1" placeholder="Qty"
+            value={qty2} onChange={e => setQty2(e.target.value)} style={{ width: 90, textAlign: 'center' }} />
+          <div className="small muted" style={{ marginTop: 2 }}>{pkg} 2 (optional)</div>
+        </div>
+      </div>
+      {total > 0 && remaining > 0 && <div className="small muted" style={{ textAlign: 'center' }}>{remaining} units stay in the original {curLevel.toLowerCase()}</div>}
+      {total > max && <div className="field-error" style={{ textAlign: 'center' }}>Total ({total}) exceeds available ({max})</div>}
+      <div className="row" style={{ justifyContent: 'center', marginTop: 8, gap: 8 }}>
+        <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={doSplit}>
+          ✂ Split{qty2 !== '' && n2 >= 1 ? ` into 2 ${pkg.toLowerCase()}s` : ''}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setQty1(''); setQty2('') }}>Cancel</Button>
+      </div>
     </div>
   )
 }

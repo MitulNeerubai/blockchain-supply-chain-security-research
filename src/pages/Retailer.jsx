@@ -185,7 +185,7 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, r
                     </>}
                     foot={<>
                       {a && a !== 'loading' && <AuditVerdict audit={a} compact />}
-                      {p.status === 2 && Number(p.quantity) > 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+                      {p.status === 2 && Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
                     </>}
                   />
                 )

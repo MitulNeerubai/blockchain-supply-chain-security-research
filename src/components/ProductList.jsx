@@ -112,6 +112,7 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
 }
 
 export const PACKAGING_LEVELS = ['Pallet', 'Case', 'Box', 'Unit']
+const NEXT_LEVEL = { Pallet: 'Case', Case: 'Box', Box: 'Unit' }
 
 /** Split a product into two (four-level packaging). Collapsible to reduce clutter. */
 export function SplitForm({ product, onSplit }) {
@@ -119,8 +120,8 @@ export function SplitForm({ product, onSplit }) {
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
   const [qty, setQty] = useState('')
-  const childLevels = PACKAGING_LEVELS
-  const [pkg, setPkg] = useState('Box')
+  const childLevel = NEXT_LEVEL[product.packagingLevel] || null
+  const [pkg, setPkg] = useState(childLevel || 'Box')
   const max = Number(product.quantity) - 1
   const n = Number(qty)
   const valid = n >= 1 && n <= max && Number.isInteger(n)
@@ -157,13 +158,11 @@ export function SplitForm({ product, onSplit }) {
     })
   }
 
-  if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split into smaller packages</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
+  if (!open) return <div className="split-hint"><Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split into {childLevel ? childLevel + 's' : 'smaller packages'}</Button><span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span></div>
   return (
     <div className="split-form">
       <div className="ship-row">
-        <select className="select" value={pkg} onChange={e => setPkg(e.target.value)} style={{ maxWidth: 120 }}>
-          {childLevels.map(l => <option key={l} value={l}>{l}</option>)}
-        </select>
+        <span className="pill pill-blue" style={{ whiteSpace: 'nowrap' }}>{childLevel || pkg}</span>
         <input className={`input${error ? ' invalid' : ''}`} type="number" min="1" max={max} step="1" placeholder={`1-${max} units`}
           value={qty} onChange={e => setQty(e.target.value)} style={{ maxWidth: 150 }} />
         <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={split}>

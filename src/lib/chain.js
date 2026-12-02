@@ -252,6 +252,20 @@ export async function loadProductLineage(id) {
   }))
 }
 
+export async function loadPubData(product) {
+  try { const ptr = JSON.parse(product.ipfsCID); if (ptr?.pub) return ptr.pub } catch {}
+  if (product.parent) {
+    const { pt } = reader()
+    let pid = BigInt(product.parent)
+    for (let i = 0; i < 10 && pid !== 0n; i++) {
+      const p = await pt.getProduct(pid)
+      try { const ptr = JSON.parse(p.ipfsCID); if (ptr?.pub) return ptr.pub } catch {}
+      pid = await pt.getParent(pid).catch(() => 0n)
+    }
+  }
+  return null
+}
+
 /** For each product: can it be called back right now, and why. */
 export async function loadReclaimable(products) {
   const { pt } = reader()

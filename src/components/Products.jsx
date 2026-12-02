@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { loadAudit, loadProduct, loadProducts, reader } from '../lib/chain'
+import { loadAudit, loadProduct, loadProducts, loadPubData, reader } from '../lib/chain'
 import { go, useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, sameAddr } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Entity, Loading, Modal, CopyButton } from './ui'
@@ -73,13 +73,12 @@ export function Timeline({ product, hideCreated }) {
 
 export function QRModal({ product, onClose }) {
   const [src, setSrc] = useState('')
+  const [pub, setPub] = useState(null)
   const url = verifyUrl(product.id)
   useEffect(() => {
     QRCode.toDataURL(url, { width: 440, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } }).then(setSrc).catch(() => setSrc(''))
   }, [url])
-  const pub = (() => {
-    try { const ptr = JSON.parse(product.ipfsCID); return ptr?.pub || null } catch { return null }
-  })()
+  useEffect(() => { loadPubData(product).then(setPub).catch(() => {}) }, [product.id])
   return (
     <Modal title="Product QR code" onClose={onClose} width={560}>
       <div className="stack center">

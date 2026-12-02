@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, reader } from '../lib/chain'
+import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, loadPubData, reader } from '../lib/chain'
 import { go, useDirectory, useNetwork } from '../lib/app'
 import { KIND, errMsg, fmtDate } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, CredPill, Entity, Loading, Pill } from '../components/ui'
@@ -31,10 +31,8 @@ export default function Verify({ productId }) {
   const [lineage, setLineage] = useState(null)
   useEffect(() => { setLineage(null); if (p?.parent || p?.children?.length) loadProductLineage(p.id).then(setLineage).catch(() => {}) }, [p?.id, p?.parent, p?.children?.length])
 
-  const pubData = (() => {
-    if (!p?.ipfsCID) return null
-    try { const ptr = JSON.parse(p.ipfsCID); return ptr?.pub || null } catch { return null }
-  })()
+  const [pubData, setPubData] = useState(null)
+  useEffect(() => { setPubData(null); if (p) loadPubData(p).then(setPubData).catch(() => {}) }, [p?.id])
 
   // Each party with the licence that matters for THIS product (relationship-specific)
   const parties = []

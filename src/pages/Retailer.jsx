@@ -195,7 +195,10 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, r
                       {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                     </>}
                     foot={<>
-                      {a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                      {a && a !== 'loading' && <div style={{ position: 'relative' }}>
+                        <button className="icon-btn" style={{ position: 'absolute', top: 0, right: 0, zIndex: 1 }} onClick={() => setAudits(prev => { const n = { ...prev }; delete n[p.id]; return n })} aria-label="Dismiss">✕</button>
+                        <AuditVerdict audit={a} compact />
+                      </div>}
                       {(p.status === 0 || p.status === 2) && Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
                     </>}
                   />

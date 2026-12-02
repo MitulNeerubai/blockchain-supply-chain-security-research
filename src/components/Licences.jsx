@@ -106,20 +106,24 @@ export function useActiveLicensees() {
  * Issuer side: companies that applied to you for a licence (pull/apply flow).
  * Approve issues the licence (with the panel's expiry); decline removes the request.
  */
-function RequestsInbox({ days, onApproved }) {
+function RequestsInbox({ onApproved }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
   const reqs = useLoad(() => loadRequestsFor(s.address), [s.address])
   const list = reqs.data || []
+  const [reqDays, setReqDays] = useState({})
   if (!reqs.loading && !list.length) return null
 
+  const getDays = addr => reqDays[addr] || '365'
+  const setDaysFor = (addr, v) => setReqDays(d => ({ ...d, [addr]: v }))
+
   const approve = addr => {
-    const n = Number(days)
+    const n = Number(getDays(addr))
     if (!(n >= 1 && n <= 3650)) return
     const expires = BigInt(nowSec() + n * DAY)
     return run('approve:' + addr, () => s.write.cred.issueCredential(addr, expires), {
-      success: `${d.name(addr)} approved and licensed.`,
+      success: `${d.name(addr)} approved and licensed for ${n} days.`,
       onDone: async () => { await reqs.reload(); await onApproved?.() },
     })
   }
@@ -128,16 +132,19 @@ function RequestsInbox({ days, onApproved }) {
   })
 
   return (
-    <Card title="Licence requests" subtitle={`${list.length} compan${list.length === 1 ? 'y has' : 'ies have'} applied. Approve to issue the licence (uses the expiry you set below).`}>
+    <Card title="Licence requests" subtitle={`${list.length} compan${list.length === 1 ? 'y has' : 'ies have'} applied. Set the duration and approve.`}>
       {reqs.loading ? <Loading /> : (
         <div className="lic-list">
           {list.map(addr => {
             const who = d.get(addr)
+            const n = Number(getDays(addr))
             return (
-              <div className="lic-row" key={addr}>
+              <div className="lic-row" key={addr} style={{ flexWrap: 'wrap', gap: 8 }}>
                 <Entity address={addr} name={who?.company} role={who?.role} size={28} />
                 <div className="row" style={{ gap: 8 }}>
-                  <Button size="sm" loading={busy === 'approve:' + addr} disabled={!!busy} onClick={() => approve(addr)}>✓ Approve</Button>
+                  <input className="input" type="number" min="1" max="3650" value={getDays(addr)} onChange={e => setDaysFor(addr, e.target.value)} style={{ width: 80 }} />
+                  <span className="faint small" style={{ whiteSpace: 'nowrap' }}>{n >= 1 ? `${n} days` : ''}</span>
+                  <Button size="sm" loading={busy === 'approve:' + addr} disabled={!!busy || !(n >= 1 && n <= 3650)} onClick={() => approve(addr)}>Approve</Button>
                   <Button variant="ghost" size="sm" loading={busy === 'decline:' + addr} disabled={!!busy} onClick={() => decline(addr)}>Decline</Button>
                 </div>
               </div>
@@ -221,7 +228,7 @@ export function LicencePanel({ standing, onChange }) {
 
   return (
     <div className="stack">
-      <RequestsInbox days={days} onApproved={async () => { await Promise.all([issued.reload(), candidates.reload()]); onChange?.() }} />
+      <RequestsInbox onApproved={async () => { await Promise.all([issued.reload(), candidates.reload()]); onChange?.() }} />
       <Card title={`License a ${targetLabel}`} subtitle={`Issue a ${cfg.label}. Lists registered ${targetLabel}s that do not hold an active licence from you yet${s.role === 'LocalGovt' ? '' : ' (they may also work for others)'}.`}>
         {!canIssue && !standing.loading && (
           <div style={{ marginBottom: 14 }}>

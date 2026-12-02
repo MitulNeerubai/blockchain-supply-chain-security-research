@@ -26,7 +26,7 @@ export default function Retailer() {
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
   const list = inv.data || []
-  const inStore = list.filter(p => p.status === 2 && Number(p.quantity) > 0)
+  const inStore = list.filter(p => (p.status === 0 || p.status === 2) && Number(p.quantity) > 0)
   const soldList = list.filter(p => p.status === 4)
   const returning = list.filter(p => p.status === 1)
   const verifiedCount = Object.values(audits).filter(a => a?.verified).length
@@ -178,14 +178,14 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, r
                   <ProductItem key={p.id} p={p}
                     actions={<>
                       {buttons(p)}
-                      {p.status === 2 && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
-                      {p.status === 2 && <SellForm product={p} onSold={reloadAll} />}
-                      {p.status === 2 && ret.button(p)}
+                      {(p.status === 0 || p.status === 2) && <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>}
+                      {(p.status === 0 || p.status === 2) && <SellForm product={p} onSold={reloadAll} />}
+                      {(p.status === 0 || p.status === 2) && ret.button(p)}
                       {p.status === 1 && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'cancel:' + p.id} onClick={() => cancel(p)}>Cancel return</Button>}
                     </>}
                     foot={<>
                       {a && a !== 'loading' && <AuditVerdict audit={a} compact />}
-                      {p.status === 2 && Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+                      {(p.status === 0 || p.status === 2) && Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
                     </>}
                   />
                 )

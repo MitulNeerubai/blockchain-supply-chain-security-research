@@ -10,7 +10,7 @@ export function parsePointer(ipfsCID) {
   try {
     const o = JSON.parse(ipfsCID)
     if (!o || !o.cid) return null
-    if (o.v === 2) return { cid: o.cid, iv: o.iv, sha: o.sha, v: 2, pub: o.pub || null }
+    if (o.v === 2) return { cid: o.cid, iv: o.iv, sha: o.sha, v: 2 }
     return { cid: o.cid, iv: o.iv, timestamp: o.ts, address: o.addr, ciphertextSha256: o.sha }
   } catch {
     return null

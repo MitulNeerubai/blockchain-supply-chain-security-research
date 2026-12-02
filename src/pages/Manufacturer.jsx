@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { loadProducts, loadRequestsFor, reader, storeOwnWrappedKey } from '../lib/chain'
-import { uploadHybridJSON, uploadPlainJSON } from '../lib/ipfs'
+import { uploadHybridJSON } from '../lib/ipfs'
 import { useLoad, useSession, useTx } from '../lib/app'
 import { ALL_PUBLIC, KIND, PRODUCT_LIMITS, sameAddr, validateProduct } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Stat, Tabs } from '../components/ui'
@@ -128,17 +128,13 @@ export default function Manufacturer() {
       const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg }
       pendingDEK = ref.dek
       pendingCID = ref.cid
-      const publicPayload = {}
-      if (ipfsPayload.ingredients) publicPayload.ingredients = ipfsPayload.ingredients
-      if (ipfsPayload.storageTemp) publicPayload.storageTemp = ipfsPayload.storageTemp
-      if (ipfsPayload.expiryDate) publicPayload.expiryDate = ipfsPayload.expiryDate
-      if (ipfsPayload.certifications) publicPayload.certifications = ipfsPayload.certifications
-      if (ipfsPayload.nutrition) publicPayload.nutrition = ipfsPayload.nutrition
-      if (Object.keys(publicPayload).length) {
-        try {
-          ptrObj.pub = await uploadPlainJSON(s.signer, publicPayload)
-        } catch (e) { console.warn('Plain IPFS upload failed:', e) }
-      }
+      const pub = {}
+      if (ipfsPayload.ingredients) pub.ingredients = ipfsPayload.ingredients
+      if (ipfsPayload.storageTemp) pub.storageTemp = ipfsPayload.storageTemp
+      if (ipfsPayload.expiryDate) pub.expiryDate = ipfsPayload.expiryDate
+      if (ipfsPayload.certifications) pub.certifications = ipfsPayload.certifications
+      if (ipfsPayload.nutrition) pub.nutrition = ipfsPayload.nutrition
+      if (Object.keys(pub).length) ptrObj.pub = pub
       pointer = JSON.stringify(ptrObj)
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')

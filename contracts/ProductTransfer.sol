@@ -251,7 +251,7 @@ contract ProductTransfer is ERC721 {
             manufacturer: p.manufacturer,
             currentHolder: msg.sender,
             pendingRecipient: address(0),
-            status: Custody.Status.InStock,
+            status: p.status,
             createdAt: block.timestamp,
             quantity: qty,
             description: p.description,

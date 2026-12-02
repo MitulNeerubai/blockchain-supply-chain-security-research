@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-02T00:21:32.337Z",
-  "deployBlock": 8267403,
+  "deployedAt": "2026-12-02T01:02:56.213Z",
+  "deployBlock": 8268645,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x6e2833Fd3898bD36F130B48c93FcfE8998830B00",
+      "address": "0x5e8a4434cb6221C20Dd2676EcA66C3d9D65A992F",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xd91e5AE5797147cc525Ad1FB67933EF8f377ACCb",
+      "address": "0xcac88D7F5768a664f4Aa5A7C24E803Bcac29ec59",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x9562fC40EE8E673c006308480eAE9Ad49845935F",
+      "address": "0xdACEBf71D6073eb96dF6d29db9E887F717E26c5e",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xa8413D3eF564eA8fcF4Eb080804E6787fEdE0BcA",
+      "address": "0x783BE2767C15d0e575486FC31fB239b39A371937",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x68b242379243256421A843d4e34191947F8Ca947",
+      "address": "0xe1eCB716122a2C5d9A5a4f0c280498d11E5Cf5e8",
       "abi": [
         {
           "inputs": [
@@ -1932,7 +1932,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0x48d56033d02814547d66F044b97FF03bb1feb52d",
+      "address": "0xff6346355Ff0B1Ce37489e04BF6F259e5629609B",
       "abi": [
         {
           "inputs": [
@@ -3420,7 +3420,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0xa2c50a258383d8C124F6e03d092E5c9eb162806d",
+      "address": "0xf7375EBA35480575b61Ae3e2E7cBB2aB2B3D7BDf",
       "abi": [
         {
           "inputs": [
@@ -3591,7 +3591,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0xab9A88eDB35308Fd53485f84c8cAf996aC6b2f34",
+      "address": "0x6d6E34Ce68aaf7D8a455a3D43b6D5a7151536a81",
       "abi": [
         {
           "anonymous": false,

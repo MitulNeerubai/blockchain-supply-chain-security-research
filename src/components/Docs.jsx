@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { fetchDecryptedJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
-import { loadMyDEK, loadPubData } from '../lib/chain'
+import { loadMyDEK, findParentPointer } from '../lib/chain'
 import { useSession } from '../lib/app'
 import { Alert, Button, Modal } from './ui'
 
@@ -19,62 +19,65 @@ export function parsePointer(ipfsCID) {
 
 export function hasDetails(ipfsCID) {
   if (!ipfsCID) return false
-  try { const o = JSON.parse(ipfsCID); return !!(o?.cid || o?.pub) } catch { return false }
+  try { const o = JSON.parse(ipfsCID); return !!o } catch { return false }
 }
 
 /**
  * Shows a product's encrypted off-chain record.
  * v1 (legacy): only the creating wallet can decrypt (signature-derived key).
  * v2 (hybrid): any participant who was granted a wrapped DEK can decrypt.
+ * Split children without their own CID walk up to parent's encrypted record.
  */
 export function RecordModal({ product, onClose }) {
   const s = useSession()
   const ref = parsePointer(product.ipfsCID)
+  const [parentRef, setParentRef] = useState(null)
   const [data, setData] = useState(null)
-  const [pub, setPub] = useState(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => { loadPubData(product).then(setPub).catch(() => {}) }, [product.id])
+  useEffect(() => {
+    if (!ref && product.parent) findParentPointer(product).then(setParentRef).catch(() => {})
+  }, [product.id])
+
+  const activeRef = ref || parentRef
+  const isFromParent = !ref && !!parentRef
 
   async function reveal() {
     setErr(''); setLoading(true)
     try {
-      if (ref.v === 2) {
-        const dek = await loadMyDEK(s.signer, ref.cid)
+      if (activeRef.v === 2) {
+        const dek = await loadMyDEK(s.signer, activeRef.cid)
         if (!dek) throw new Error('No decryption key found for your wallet. You may not have been granted access yet.')
-        setData(await fetchHybridDecryptedJSON(dek, ref))
+        setData(await fetchHybridDecryptedJSON(dek, activeRef))
       } else {
-        setData(await fetchDecryptedJSON(s.signer, ref))
+        setData(await fetchDecryptedJSON(s.signer, activeRef))
       }
     } catch (e) {
-      setErr(ref.v === 2
+      setErr(activeRef.v === 2
         ? (e.message || 'Could not decrypt. You may not have been granted access to this record.')
         : 'Could not decrypt. Only the wallet that created this product can read its IPFS record (legacy encryption).')
     } finally { setLoading(false) }
   }
 
-  const isHybrid = ref?.v === 2
+  const isHybrid = activeRef?.v === 2
 
   return (
     <Modal title={`IPFS record - ${product.name} #${product.id}`} onClose={onClose} width={520}>
       <div className="stack">
-        {!ref && !pub ? (
+        {!activeRef ? (
           <Alert type="info">This product has no off-chain IPFS record.</Alert>
-        ) : !ref && pub ? (
-          <div className="stack" style={{ gap: 10 }}>
-            <IPFSRecordView data={pub} />
-            <p className="faint small">Public product data (inherited from parent product)</p>
-          </div>
         ) : !data ? (
           <>
             <p className="muted small">
-              This product's details are stored <b>encrypted on DIDLab Secure IPFS</b>; only the CID is kept on-chain.
+              {isFromParent
+                ? 'This split product inherits its encrypted record from the parent product.'
+                : 'This product\'s details are stored encrypted on DIDLab Secure IPFS; only the CID is kept on-chain.'}
               {isHybrid
                 ? ' Any supply-chain participant who was granted access can decrypt this record.'
                 : ' Sign with the creating wallet to decrypt and view them.'}
             </p>
-            <div className="copy-box">CID: {ref.cid}</div>
+            <div className="copy-box">CID: {activeRef.cid}{isFromParent ? ' (parent)' : ''}</div>
             {err && <Alert type="error">{err}</Alert>}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <Button onClick={reveal} loading={loading}>🔓 Decrypt &amp; view</Button>
@@ -89,7 +92,7 @@ export function RecordModal({ product, onClose }) {
               </Alert>
             )}
             <IPFSRecordView data={data} />
-            <p className="faint small">Decrypted locally from IPFS {isHybrid ? '(hybrid encryption)' : ''} · CID {ref.cid}</p>
+            <p className="faint small">Decrypted locally from IPFS {isHybrid ? '(hybrid encryption)' : ''} · CID {activeRef.cid}{isFromParent ? ' (from parent product)' : ''}</p>
           </div>
         )}
       </div>

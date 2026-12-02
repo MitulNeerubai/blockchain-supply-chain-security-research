@@ -258,14 +258,16 @@ export async function loadProductLineage(id) {
   }))
 }
 
-export async function loadPubData(product) {
-  try { const ptr = JSON.parse(product.ipfsCID); if (ptr?.pub) return ptr.pub } catch {}
+export async function findParentPointer(product) {
   if (product.parent) {
     const { pt } = reader()
     let pid = BigInt(product.parent)
     for (let i = 0; i < 10 && pid !== 0n; i++) {
       const p = await pt.getProduct(pid)
-      try { const ptr = JSON.parse(p.ipfsCID); if (ptr?.pub) return ptr.pub } catch {}
+      try {
+        const ptr = JSON.parse(p.ipfsCID)
+        if (ptr?.cid) return { cid: ptr.cid, iv: ptr.iv, sha: ptr.sha, v: ptr.v || 2 }
+      } catch {}
       pid = await pt.getParent(pid).catch(() => 0n)
     }
   }

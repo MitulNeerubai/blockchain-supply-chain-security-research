@@ -142,16 +142,8 @@ async function createEncryptedProduct(pt, ks, mfWallet, { name, batch, desc, qty
     console.log("    IPFS upload skipped:", e.message);
   }
 
-  const pub = {};
-  if (ipfsData.ingredients) pub.ingredients = ipfsData.ingredients;
-  if (ipfsData.storageTemp) pub.storageTemp = ipfsData.storageTemp;
-  if (ipfsData.expiryDate) pub.expiryDate = ipfsData.expiryDate;
-  if (ipfsData.certifications) pub.certifications = ipfsData.certifications;
-  if (ipfsData.nutrition) pub.nutrition = ipfsData.nutrition;
-
   const ptrObj = { pkg };
   if (cid) { ptrObj.cid = cid; ptrObj.iv = toB64(iv); ptrObj.sha = sha; ptrObj.v = 2; }
-  if (Object.keys(pub).length) ptrObj.pub = pub;
   const pointer = JSON.stringify(ptrObj);
 
   const nextId = Number(await pt.totalProducts()) + 1;
@@ -422,11 +414,7 @@ async function main() {
       // Split Pallet (20) into 4 Boxes of 5
       console.log("    Splitting into Boxes...");
       for (let i = 0; i < 4; i++) {
-        let childPtr = JSON.stringify({ pkg: "Box" });
-        try {
-          const ptr = JSON.parse((await pt.getProduct(p.id)).ipfsCID);
-          if (ptr?.pub) childPtr = JSON.stringify({ pkg: "Box", pub: ptr.pub });
-        } catch {}
+        const childPtr = JSON.stringify({ pkg: "Box" });
         const childId = Number(await pt.totalProducts()) + 1;
         await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 5, childPtr)).wait();
         console.log(`      Split child #${childId} (Box, qty 5)`);
@@ -439,11 +427,7 @@ async function main() {
       console.log("    Splitting into Units and selling some...");
       const childIds = [];
       for (let i = 0; i < 5; i++) {
-        let childPtr = JSON.stringify({ pkg: "Unit" });
-        try {
-          const ptr = JSON.parse((await pt.getProduct(p.id)).ipfsCID);
-          if (ptr?.pub) childPtr = JSON.stringify({ pkg: "Unit", pub: ptr.pub });
-        } catch {}
+        const childPtr = JSON.stringify({ pkg: "Unit" });
         const childId = Number(await pt.totalProducts()) + 1;
         await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 2, childPtr)).wait();
         childIds.push(childId);

@@ -128,13 +128,6 @@ export default function Manufacturer() {
       const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg }
       pendingDEK = ref.dek
       pendingCID = ref.cid
-      const pub = {}
-      if (ipfsPayload.ingredients) pub.ingredients = ipfsPayload.ingredients
-      if (ipfsPayload.storageTemp) pub.storageTemp = ipfsPayload.storageTemp
-      if (ipfsPayload.expiryDate) pub.expiryDate = ipfsPayload.expiryDate
-      if (ipfsPayload.certifications) pub.certifications = ipfsPayload.certifications
-      if (ipfsPayload.nutrition) pub.nutrition = ipfsPayload.nutrition
-      if (Object.keys(pub).length) ptrObj.pub = pub
       pointer = JSON.stringify(ptrObj)
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, loadPubData, reader } from '../lib/chain'
+import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, reader } from '../lib/chain'
 import { go, useDirectory, useNetwork } from '../lib/app'
 import { KIND, errMsg, fmtDate } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, CredPill, Entity, Loading, Pill } from '../components/ui'
@@ -31,8 +31,6 @@ export default function Verify({ productId }) {
   const [lineage, setLineage] = useState(null)
   useEffect(() => { setLineage(null); if (p?.parent || p?.children?.length) loadProductLineage(p.id).then(setLineage).catch(() => {}) }, [p?.id, p?.parent, p?.children?.length])
 
-  const [pubData, setPubData] = useState(null)
-  useEffect(() => { setPubData(null); if (p) loadPubData(p).then(setPubData).catch(() => {}) }, [p?.id])
 
   // Each party with the licence that matters for THIS product (relationship-specific)
   const parties = []
@@ -97,34 +95,6 @@ export default function Verify({ productId }) {
               </div>
             </Card>
 
-            {pubData && (
-              <Card title="Product details" subtitle="Ingredients, nutrition and storage information">
-                <div className="stack" style={{ gap: 8 }}>
-                  <div className="kv">
-                    {pubData.ingredients && <div className="kv-item"><div className="kv-k">Ingredients</div><div className="kv-v">{pubData.ingredients}</div></div>}
-                    {pubData.storageTemp && <div className="kv-item"><div className="kv-k">Storage temperature</div><div className="kv-v">{pubData.storageTemp}</div></div>}
-                    {pubData.expiryDate && <div className="kv-item"><div className="kv-k">Expiry date</div><div className="kv-v" style={new Date(pubData.expiryDate) < new Date() ? { color: 'var(--danger, #c0392b)', fontWeight: 600 } : undefined}>{pubData.expiryDate}{new Date(pubData.expiryDate) < new Date() ? ' (EXPIRED)' : ''}</div></div>}
-                    {pubData.certifications && <div className="kv-item"><div className="kv-k">Certifications</div><div className="kv-v">{pubData.certifications}</div></div>}
-                  </div>
-                  {pubData.nutrition && (
-                    <div style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '10px 14px' }}>
-                      <div className="kv-k" style={{ marginBottom: 6, fontWeight: 600 }}>Nutrition facts</div>
-                      <div className="kv">
-                        {pubData.nutrition.servingSize && <div className="kv-item"><div className="kv-k">Serving size</div><div className="kv-v">{pubData.nutrition.servingSize}</div></div>}
-                        {pubData.nutrition.calories != null && <div className="kv-item"><div className="kv-k">Calories</div><div className="kv-v">{pubData.nutrition.calories}</div></div>}
-                        {pubData.nutrition.protein != null && <div className="kv-item"><div className="kv-k">Protein</div><div className="kv-v">{pubData.nutrition.protein} g</div></div>}
-                        {pubData.nutrition.fat != null && <div className="kv-item"><div className="kv-k">Total fat</div><div className="kv-v">{pubData.nutrition.fat} g</div></div>}
-                        {pubData.nutrition.carbs != null && <div className="kv-item"><div className="kv-k">Carbs</div><div className="kv-v">{pubData.nutrition.carbs} g</div></div>}
-                        {pubData.nutrition.sodium != null && <div className="kv-item"><div className="kv-k">Sodium</div><div className="kv-v">{pubData.nutrition.sodium} mg</div></div>}
-                        {pubData.nutrition.fiber != null && <div className="kv-item"><div className="kv-k">Fiber</div><div className="kv-v">{pubData.nutrition.fiber} g</div></div>}
-                        {pubData.nutrition.sugar != null && <div className="kv-item"><div className="kv-k">Sugar</div><div className="kv-v">{pubData.nutrition.sugar} g</div></div>}
-                        {pubData.nutrition.cholesterol != null && <div className="kv-item"><div className="kv-k">Cholesterol</div><div className="kv-v">{pubData.nutrition.cholesterol} mg</div></div>}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </Card>
-            )}
 
             {(p.parent || p.children?.length > 0) && (
               <Card title="Packaging lineage" subtitle={p.parent ? `Split from product #${p.parent}` : `${p.children.length} split(s) from this product`}>

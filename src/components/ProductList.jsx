@@ -153,7 +153,6 @@ export function SplitForm({ product, onSplit }) {
         splitBy: s.address, splitAt: new Date().toISOString(),
       })
       const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg }
-      try { const pp = JSON.parse(product.ipfsCID); if (pp?.pub) ptrObj.pub = pp.pub } catch {}
       pointer = JSON.stringify(ptrObj)
       pendingDEK = ref.dek
       pendingCID = ref.cid

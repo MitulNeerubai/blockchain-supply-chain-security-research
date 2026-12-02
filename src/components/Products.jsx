@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { loadAudit, loadProduct, loadProducts, loadPubData, reader } from '../lib/chain'
+import { loadAudit, loadProduct, loadProducts, reader } from '../lib/chain'
 import { go, useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, sameAddr } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Entity, Loading, Modal, CopyButton } from './ui'
@@ -73,12 +73,10 @@ export function Timeline({ product, hideCreated }) {
 
 export function QRModal({ product, onClose }) {
   const [src, setSrc] = useState('')
-  const [pub, setPub] = useState(null)
   const url = verifyUrl(product.id)
   useEffect(() => {
     QRCode.toDataURL(url, { width: 440, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } }).then(setSrc).catch(() => setSrc(''))
   }, [url])
-  useEffect(() => { loadPubData(product).then(setPub).catch(() => {}) }, [product.id])
   return (
     <Modal title="Product QR code" onClose={onClose} width={560}>
       <div className="stack center">
@@ -87,33 +85,7 @@ export function QRModal({ product, onClose }) {
           <div className="pid">Product #{product.id}</div>
         </div>
         {src ? <img className="qr-img" src={src} alt={`QR code for product ${product.id}`} /> : <Loading />}
-        <p className="muted small">Anyone can scan this to verify the full chain of custody and see all product details - no wallet needed.</p>
-        {pub && (
-          <div style={{ width: '100%', textAlign: 'left' }}>
-            <div className="kv" style={{ gap: 4 }}>
-              {pub.ingredients && <div className="kv-item"><div className="kv-k">Ingredients</div><div className="kv-v">{pub.ingredients}</div></div>}
-              {pub.storageTemp && <div className="kv-item"><div className="kv-k">Storage temp</div><div className="kv-v">{pub.storageTemp}</div></div>}
-              {pub.expiryDate && <div className="kv-item"><div className="kv-k">Expiry date</div><div className="kv-v" style={new Date(pub.expiryDate) < new Date() ? { color: 'var(--danger, #c0392b)', fontWeight: 600 } : undefined}>{pub.expiryDate}{new Date(pub.expiryDate) < new Date() ? ' (EXPIRED)' : ''}</div></div>}
-              {pub.certifications && <div className="kv-item"><div className="kv-k">Certifications</div><div className="kv-v">{pub.certifications}</div></div>}
-            </div>
-            {pub.nutrition && (
-              <div style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '10px 14px', marginTop: 8 }}>
-                <div className="kv-k" style={{ marginBottom: 6, fontWeight: 600 }}>Nutrition facts</div>
-                <div className="kv" style={{ gap: 4 }}>
-                  {pub.nutrition.servingSize && <div className="kv-item"><div className="kv-k">Serving size</div><div className="kv-v">{pub.nutrition.servingSize}</div></div>}
-                  {pub.nutrition.calories != null && <div className="kv-item"><div className="kv-k">Calories</div><div className="kv-v">{pub.nutrition.calories}</div></div>}
-                  {pub.nutrition.protein != null && <div className="kv-item"><div className="kv-k">Protein</div><div className="kv-v">{pub.nutrition.protein} g</div></div>}
-                  {pub.nutrition.fat != null && <div className="kv-item"><div className="kv-k">Total fat</div><div className="kv-v">{pub.nutrition.fat} g</div></div>}
-                  {pub.nutrition.carbs != null && <div className="kv-item"><div className="kv-k">Carbs</div><div className="kv-v">{pub.nutrition.carbs} g</div></div>}
-                  {pub.nutrition.sodium != null && <div className="kv-item"><div className="kv-k">Sodium</div><div className="kv-v">{pub.nutrition.sodium} mg</div></div>}
-                  {pub.nutrition.fiber != null && <div className="kv-item"><div className="kv-k">Fiber</div><div className="kv-v">{pub.nutrition.fiber} g</div></div>}
-                  {pub.nutrition.sugar != null && <div className="kv-item"><div className="kv-k">Sugar</div><div className="kv-v">{pub.nutrition.sugar} g</div></div>}
-                  {pub.nutrition.cholesterol != null && <div className="kv-item"><div className="kv-k">Cholesterol</div><div className="kv-v">{pub.nutrition.cholesterol} mg</div></div>}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <p className="muted small">Anyone can scan this to verify the full chain of custody - no wallet needed.</p>
         <div className="row" style={{ justifyContent: 'center' }}>
           <div className="copy-box grow">{url}</div><CopyButton text={url} label="Copy link" />
         </div>

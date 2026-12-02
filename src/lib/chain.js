@@ -129,10 +129,10 @@ function normCred(c, active) {
 export async function loadCredentials(ids) {
   const { cred } = reader()
   const unique = [...new Set(ids.map(String))]
-  const rows = await Promise.all(unique.map(async id => {
+  const rows = await batchCall(unique, async id => {
     const [c, active] = await Promise.all([cred.getCredential(id), cred.isCredentialActive(id)])
     return normCred(c, active)
-  }))
+  })
   return rows.sort((a, b) => b.issuedAt - a.issuedAt)
 }
 
@@ -169,7 +169,7 @@ export async function loadRequestsFor(issuer) {
 export async function loadNetwork() {
   const { cred, trust } = reader()
   const [[list, active], rootGA, issuers] = await Promise.all([cred.getAllCredentials(), trust.rootGA(), trust.getIssuers()])
-  const auth = await Promise.all(issuers.map(a => Promise.all([trust.isAuthorizedIssuer(a), trust.authorizedAt(a)])))
+  const auth = await batchCall(issuers, a => Promise.all([trust.isAuthorizedIssuer(a), trust.authorizedAt(a)]))
   return {
     rootGA,
     creds: list.map((c, i) => normCred(c, active[i])),
@@ -206,7 +206,15 @@ function normProduct(p, last, parentId) {
   }
 }
 
-const CHUNK = 20
+const CHUNK = 10
+async function batchCall(items, fn, size = 5) {
+  const out = []
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...await Promise.all(items.slice(i, i + size).map(fn)))
+  }
+  return out
+}
+
 export async function loadProducts(ids) {
   const unique = [...new Set(ids.map(i => i.toString()))]
   if (!unique.length) return []
@@ -214,10 +222,8 @@ export async function loadProducts(ids) {
   const out = []
   for (let i = 0; i < unique.length; i += CHUNK) {
     const part = unique.slice(i, i + CHUNK)
-    const [rows, lasts, parents] = await Promise.all([
-      pt.getProducts(part), pt.getLastRecords(part),
-      Promise.all(part.map(id => pt.getParent(id).catch(() => 0n))),
-    ])
+    const [rows, lasts] = await Promise.all([pt.getProducts(part), pt.getLastRecords(part)])
+    const parents = await batchCall(part, id => pt.getParent(id).catch(() => 0n))
     rows.forEach((p, j) => { if (p.id !== 0n) out.push(normProduct(p, lasts[j], parents[j])) })
   }
   return out.sort((a, b) => Number(b.id) - Number(a.id))
@@ -269,7 +275,7 @@ export async function loadPubData(product) {
 /** For each product: can it be called back right now, and why. */
 export async function loadReclaimable(products) {
   const { pt } = reader()
-  const rows = await Promise.all(products.map(p => pt.reclaimable(p.id).then(([ok, reason]) => [p.id, { ok, reason }]).catch(() => [p.id, { ok: false, reason: '' }])))
+  const rows = await batchCall(products, p => pt.reclaimable(p.id).then(([ok, reason]) => [p.id, { ok, reason }]).catch(() => [p.id, { ok: false, reason: '' }]))
   return Object.fromEntries(rows)
 }
 

@@ -36,8 +36,11 @@ export default function Retailer() {
 
   async function verify(p) {
     setAudits(a => ({ ...a, [p.id]: 'loading' }))
-    try { const r = await loadAudit(p.id); setAudits(a => ({ ...a, [p.id]: r })) }
-    catch (e) { setAudits(a => ({ ...a, [p.id]: { verified: false, failReason: errMsg(e) } })) }
+    try {
+      let r = await loadAudit(p.id)
+      if (!r.verified && p.parent) r = await loadAudit(p.parent)
+      setAudits(a => ({ ...a, [p.id]: r }))
+    } catch (e) { setAudits(a => ({ ...a, [p.id]: { verified: false, failReason: errMsg(e) } })) }
   }
 
   const facts = {

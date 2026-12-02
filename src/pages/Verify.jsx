@@ -18,7 +18,9 @@ export default function Verify({ productId }) {
     setState({ loading: true, err: '', product: null, audit: null, reclaim: null })
     try {
       const [product, audit, rc] = await Promise.all([loadProduct(n), loadAudit(n), reader().pt.reclaimable(n)])
-      setState({ loading: false, err: '', product, audit, reclaim: { ok: rc[0], reason: rc[1] } })
+      let finalAudit = audit
+      if (!audit.verified && product.parent) finalAudit = await loadAudit(product.parent)
+      setState({ loading: false, err: '', product, audit: finalAudit, reclaim: { ok: rc[0], reason: rc[1] } })
     } catch (e) {
       setState({ loading: false, err: /not found/i.test(errMsg(e)) ? `No product #${n} exists on ${CHAIN_NAME}.` : errMsg(e), product: null, audit: null, reclaim: null })
     }

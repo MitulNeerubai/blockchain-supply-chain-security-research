@@ -22,6 +22,7 @@ export default function Retailer() {
   const { buttons, modals } = useProductModals()
   const [tab, setTab] = useState('incoming')
   const [audits, setAudits] = useState({})
+  const dismissAudit = id => setAudits(prev => { const n = { ...prev }; delete n[id]; return n })
   const [prodSearch, setProdSearch] = useState('')
 
   const inv = useLoad(async () => (await loadProducts(await reader().pt.getHolderProducts(s.address))).filter(p => sameAddr(p.holder, s.address)), [s.address])
@@ -82,7 +83,7 @@ export default function Retailer() {
       {tab === 'inventory' && (
         <Card title="In store" subtitle="Verify each product's full chain of custody, share its QR code with customers, or return it to the distributor." actions={<Button variant="ghost" size="sm" onClick={inv.reload}>↻ Refresh</Button>}>
           {(inStore.length + returning.length) > 2 && <div style={{ marginBottom: 14 }}><input className="input" placeholder="Search by name or batch..." value={prodSearch} onChange={e => setProdSearch(e.target.value)} /></div>}
-          <StoreList inv={inv} inStore={inStore} returning={returning} search={prodSearch} audits={audits} buttons={buttons} verify={verify} ret={ret} cancel={cancel} busy={busy} address={s.address} reloadAll={reloadAll} />
+          <StoreList inv={inv} inStore={inStore} returning={returning} search={prodSearch} audits={audits} dismissAudit={dismissAudit} buttons={buttons} verify={verify} ret={ret} cancel={cancel} busy={busy} address={s.address} reloadAll={reloadAll} />
         </Card>
       )}
 
@@ -98,7 +99,10 @@ export default function Retailer() {
                     <Button size="sm" loading={a === 'loading'} onClick={() => verify(p)}>🔍 Verify chain</Button>
                     {ret.button(p)}
                   </>}
-                  foot={a && a !== 'loading' && <AuditVerdict audit={a} compact />}
+                  foot={a && a !== 'loading' && <div style={{ position: 'relative' }}>
+                    <button className="icon-btn" style={{ position: 'absolute', top: 0, right: 0, zIndex: 1 }} onClick={() => dismissAudit(p.id)} aria-label="Dismiss">✕</button>
+                    <AuditVerdict audit={a} compact />
+                  </div>}
                 />
               )
             })}
@@ -148,7 +152,7 @@ function SellForm({ product, onSold }) {
   )
 }
 
-function StoreList({ inv, inStore, returning, search, audits, buttons, verify, ret, cancel, busy, address, reloadAll }) {
+function StoreList({ inv, inStore, returning, search, audits, dismissAudit, buttons, verify, ret, cancel, busy, address, reloadAll }) {
   const d = useDirectory()
   const s = useSession()
   if (inv.loading) return <Loading />
@@ -196,7 +200,7 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, r
                     </>}
                     foot={<>
                       {a && a !== 'loading' && <div style={{ position: 'relative' }}>
-                        <button className="icon-btn" style={{ position: 'absolute', top: 0, right: 0, zIndex: 1 }} onClick={() => setAudits(prev => { const n = { ...prev }; delete n[p.id]; return n })} aria-label="Dismiss">✕</button>
+                        <button className="icon-btn" style={{ position: 'absolute', top: 0, right: 0, zIndex: 1 }} onClick={() => dismissAudit(p.id)} aria-label="Dismiss">✕</button>
                         <AuditVerdict audit={a} compact />
                       </div>}
                       {(p.status === 0 || p.status === 2) && Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}

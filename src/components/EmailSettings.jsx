@@ -47,7 +47,7 @@ export function EmailVerifier({ address, signer, onVerified, initialEmail = '' }
           <div className="row">
             <input className="input input-otp grow" inputMode="numeric" maxLength={6} placeholder="••••••" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} autoFocus />
             <Button type="button" loading={busy} disabled={otp.length !== 6} onClick={verify}>Verify</Button>
-            <Button type="button" variant="ghost" onClick={() => { setStep('idle'); setOtp(''); setInfo('') }}>Change</Button>
+            <Button type="button" variant="ghost" onClick={() => { setStep('idle'); setOtp(''); setInfo('') }}>Resend</Button>
           </div>
         </Field>
       )}

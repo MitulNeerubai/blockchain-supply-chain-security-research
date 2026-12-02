@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, reader } from '../lib/chain'
+import { fetchPlainJSON } from '../lib/ipfs'
 import { go, useDirectory, useNetwork } from '../lib/app'
-import { KIND, errMsg, fmtDate, isPublic } from '../lib/format'
+import { KIND, errMsg, fmtDate } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, CredPill, Entity, Loading, Pill } from '../components/ui'
 import { QRModal, StatusPill, Timeline, locationOf } from '../components/Products'
 
@@ -28,6 +29,16 @@ export default function Verify({ productId }) {
   const { product: p, audit: a } = state
   const [lineage, setLineage] = useState(null)
   useEffect(() => { setLineage(null); if (p?.parent || p?.children?.length) loadProductLineage(p.id).then(setLineage).catch(() => {}) }, [p?.id, p?.parent, p?.children?.length])
+
+  const [pubData, setPubData] = useState(null)
+  useEffect(() => {
+    setPubData(null)
+    if (!p?.ipfsCID) return
+    try {
+      const ptr = JSON.parse(p.ipfsCID)
+      if (ptr?.pub) fetchPlainJSON(ptr.pub).then(setPubData).catch(() => {})
+    } catch {}
+  }, [p?.id, p?.ipfsCID])
 
   // Each party with the licence that matters for THIS product (relationship-specific)
   const parties = []
@@ -78,12 +89,12 @@ export default function Verify({ productId }) {
                 <div className="kv">
                   <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></div></div>
                   <div className="kv-item"><div className="kv-k">Where it is now</div><div className="kv-v">{locationOf(p, null, d.name)}</div></div>
-                  {isPublic(p, 'created') && <div className="kv-item"><div className="kv-k">Created</div><div className="kv-v">{fmtDate(p.createdAt)}</div></div>}
-                  {isPublic(p, 'quantity') && <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>}
-                  {isPublic(p, 'batch') && p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
+                  <div className="kv-item"><div className="kv-k">Created</div><div className="kv-v">{fmtDate(p.createdAt)}</div></div>
+                  <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>
+                  {p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
                   {p.packagingLevel && <div className="kv-item"><div className="kv-k">Packaging</div><div className="kv-v">{p.packagingLevel}</div></div>}
                 </div>
-                {isPublic(p, 'description') && p.description && <p className="muted">{p.description}</p>}
+                {p.description && <p className="muted">{p.description}</p>}
                 {state.reclaim?.ok && (
                   <Alert type="warning" title={p.status === 1 ? 'This shipment cannot be delivered' : 'This product is due to be called back'}>
                     {state.reclaim.reason.replace(/^[^:]*:\s*/, '').replace(/^./, c => c.toUpperCase())}. {p.status === 1 ? 'It returns to the sender automatically, or the sender can call it back.' : 'The upstream company can call it back.'}
@@ -91,6 +102,35 @@ export default function Verify({ productId }) {
                 )}
               </div>
             </Card>
+
+            {pubData && (
+              <Card title="Product details" subtitle="Ingredients, nutrition and storage information">
+                <div className="stack" style={{ gap: 8 }}>
+                  <div className="kv">
+                    {pubData.ingredients && <div className="kv-item"><div className="kv-k">Ingredients</div><div className="kv-v">{pubData.ingredients}</div></div>}
+                    {pubData.storageTemp && <div className="kv-item"><div className="kv-k">Storage temperature</div><div className="kv-v">{pubData.storageTemp}</div></div>}
+                    {pubData.expiryDate && <div className="kv-item"><div className="kv-k">Expiry date</div><div className="kv-v" style={new Date(pubData.expiryDate) < new Date() ? { color: 'var(--danger, #c0392b)', fontWeight: 600 } : undefined}>{pubData.expiryDate}{new Date(pubData.expiryDate) < new Date() ? ' (EXPIRED)' : ''}</div></div>}
+                    {pubData.certifications && <div className="kv-item"><div className="kv-k">Certifications</div><div className="kv-v">{pubData.certifications}</div></div>}
+                  </div>
+                  {pubData.nutrition && (
+                    <div style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '10px 14px' }}>
+                      <div className="kv-k" style={{ marginBottom: 6, fontWeight: 600 }}>Nutrition facts</div>
+                      <div className="kv">
+                        {pubData.nutrition.servingSize && <div className="kv-item"><div className="kv-k">Serving size</div><div className="kv-v">{pubData.nutrition.servingSize}</div></div>}
+                        {pubData.nutrition.calories != null && <div className="kv-item"><div className="kv-k">Calories</div><div className="kv-v">{pubData.nutrition.calories}</div></div>}
+                        {pubData.nutrition.protein != null && <div className="kv-item"><div className="kv-k">Protein</div><div className="kv-v">{pubData.nutrition.protein} g</div></div>}
+                        {pubData.nutrition.fat != null && <div className="kv-item"><div className="kv-k">Total fat</div><div className="kv-v">{pubData.nutrition.fat} g</div></div>}
+                        {pubData.nutrition.carbs != null && <div className="kv-item"><div className="kv-k">Carbs</div><div className="kv-v">{pubData.nutrition.carbs} g</div></div>}
+                        {pubData.nutrition.sodium != null && <div className="kv-item"><div className="kv-k">Sodium</div><div className="kv-v">{pubData.nutrition.sodium} mg</div></div>}
+                        {pubData.nutrition.fiber != null && <div className="kv-item"><div className="kv-k">Fiber</div><div className="kv-v">{pubData.nutrition.fiber} g</div></div>}
+                        {pubData.nutrition.sugar != null && <div className="kv-item"><div className="kv-k">Sugar</div><div className="kv-v">{pubData.nutrition.sugar} g</div></div>}
+                        {pubData.nutrition.cholesterol != null && <div className="kv-item"><div className="kv-k">Cholesterol</div><div className="kv-v">{pubData.nutrition.cholesterol} mg</div></div>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
 
             {(p.parent || p.children?.length > 0) && (
               <Card title="Packaging lineage" subtitle={p.parent ? `Split from product #${p.parent}` : `${p.children.length} split(s) from this product`}>
@@ -131,7 +171,7 @@ export default function Verify({ productId }) {
               </div>
             </Card>
 
-            <Card title="Chain of custody" subtitle="Every shipment, return, recall and call-back - with the reason when there is one"><Timeline product={p} hideCreated={!isPublic(p, 'created')} /></Card>
+            <Card title="Chain of custody" subtitle="Every shipment, return, recall and call-back - with the reason when there is one"><Timeline product={p} /></Card>
           </>
         )}
         <p className="footer-note">

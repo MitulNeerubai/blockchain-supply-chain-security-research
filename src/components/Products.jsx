@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { loadAudit, loadProduct, loadProducts, reader } from '../lib/chain'
 import { go, useDirectory, useLoad, useSession, useTx } from '../lib/app'
-import { ALL_PUBLIC, KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, isPublic, publicLabels, sameAddr, seesAll } from '../lib/format'
+import { KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, sameAddr } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Entity, Loading, Modal, CopyButton } from './ui'
 
 export const verifyUrl = id => `${window.location.origin}${window.location.pathname}#/product/${id}`
@@ -85,12 +85,7 @@ export function QRModal({ product, onClose }) {
           <div className="pid">Product #{product.id}</div>
         </div>
         {src ? <img className="qr-img" src={src} alt={`QR code for product ${product.id}`} /> : <Loading />}
-        <p className="muted small">Anyone can scan this to verify the full chain of custody - no wallet needed.</p>
-        <p className="faint small">
-          {(product.publicFields ?? ALL_PUBLIC) === ALL_PUBLIC
-            ? 'The public page shows every product detail.'
-            : <>The public page hides: <b>{publicLabels(product.publicFields, false).join(', ').toLowerCase()}</b> (chosen by the manufacturer).</>}
-        </p>
+        <p className="muted small">Anyone can scan this to verify the full chain of custody and see all product details - no wallet needed.</p>
         <div className="row" style={{ justifyContent: 'center' }}>
           <div className="copy-box grow">{url}</div><CopyButton text={url} label="Copy link" />
         </div>
@@ -177,9 +172,6 @@ export function ProductLookup() {
   const reclaim = () => run('reclaim', () => s.write.pt.reclaimProduct(state.product.id), { success: 'Product called back.', onDone: search })
 
   const p = state.product
-  // Companies that never handled the product see what the public sees.
-  const full = p ? seesAll(p, s) : false
-  const vis = k => full || isPublic(p, k)
   return (
     <div className="stack">
       <Card title="Product lookup" subtitle="Search any product to see where it is, its full history and whether its chain verifies.">
@@ -222,11 +214,11 @@ export function ProductLookup() {
               <div className="kv">
                 <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></div></div>
                 <div className="kv-item"><div className="kv-k">Location</div><div className="kv-v">{locationOf(p, s?.address, d.name)}</div></div>
-                {vis('quantity') && <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>}
-                {vis('batch') && p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
+                <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>
+                {p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
                 {p.packagingLevel && <div className="kv-item"><div className="kv-k">Packaging</div><div className="kv-v">{p.packagingLevel}</div></div>}
               </div>
-              {vis('description') && p.description && <p className="muted">{p.description}</p>}
+              {p.description && <p className="muted">{p.description}</p>}
               {state.reclaim?.ok && (
                 <Alert type="warning" title="Licence lapsed - product can be called back"
                   action={s && <Button size="sm" variant="secondary" loading={busy === 'reclaim'} onClick={reclaim}>Call back</Button>}>
@@ -234,11 +226,11 @@ export function ProductLookup() {
                 </Alert>
               )}
               <div className="divider" />
-              <Timeline product={p} hideCreated={!vis('created')} />
+              <Timeline product={p} />
             </div>
           </Card>
           <Card title="Chain-of-custody audit" subtitle="Run by the TraceabilityAudit contract">
-            <AuditVerdict audit={state.audit} hideCreated={!vis('created')} />
+            <AuditVerdict audit={state.audit} />
           </Card>
         </div>
       )}

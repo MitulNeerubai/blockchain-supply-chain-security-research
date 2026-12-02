@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { loadProducts, loadRequestsFor, reader, storeOwnWrappedKey } from '../lib/chain'
-import { uploadHybridJSON } from '../lib/ipfs'
+import { uploadHybridJSON, uploadPlainJSON } from '../lib/ipfs'
 import { useLoad, useSession, useTx } from '../lib/app'
-import { ALL_PUBLIC, KIND, PRODUCT_LIMITS, PUBLIC_FIELDS, sameAddr, validateProduct } from '../lib/format'
+import { ALL_PUBLIC, KIND, PRODUCT_LIMITS, sameAddr, validateProduct } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, useActiveLicensees, useStanding } from '../components/Licences'
@@ -14,7 +14,7 @@ import {
   canDelete, useDelete, useIncoming, useProductModals, useReclaimable,
 } from '../components/ProductList'
 
-const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', show: ALL_PUBLIC, pkg: 'Pallet',
+const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', pkg: 'Pallet',
   ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
   servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '',
   fiber: '', sugar: '', cholesterol: '' }
@@ -125,15 +125,27 @@ export default function Manufacturer() {
       if (form.cholesterol) nutrition.cholesterol = Number(form.cholesterol)
       if (Object.keys(nutrition).length) ipfsPayload.nutrition = nutrition
       const ref = await uploadHybridJSON(s.signer, ipfsPayload)
-      pointer = JSON.stringify({ cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg })
+      const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg: form.pkg }
       pendingDEK = ref.dek
       pendingCID = ref.cid
+      const publicPayload = {}
+      if (ipfsPayload.ingredients) publicPayload.ingredients = ipfsPayload.ingredients
+      if (ipfsPayload.storageTemp) publicPayload.storageTemp = ipfsPayload.storageTemp
+      if (ipfsPayload.expiryDate) publicPayload.expiryDate = ipfsPayload.expiryDate
+      if (ipfsPayload.certifications) publicPayload.certifications = ipfsPayload.certifications
+      if (ipfsPayload.nutrition) publicPayload.nutrition = ipfsPayload.nutrition
+      if (Object.keys(publicPayload).length) {
+        try {
+          ptrObj.pub = await uploadPlainJSON(s.signer, publicPayload)
+        } catch (e) { console.warn('Plain IPFS upload failed:', e) }
+      }
+      pointer = JSON.stringify(ptrObj)
     } catch (err) {
       setIpfsWarn('Could not store the IPFS record (' + (err.message || 'upload failed') + '). The product will still be created on-chain.')
     }
     if (!pointer) pointer = JSON.stringify({ pkg: form.pkg })
 
-    await run('create', () => s.write.pt.createProduct(f.name, pointer, f.qty, f.description, f.batch, form.show), {
+    await run('create', () => s.write.pt.createProduct(f.name, pointer, f.qty, f.description, f.batch, ALL_PUBLIC), {
       success: `${form.pkg} “${f.name}” created${pendingCID ? ' with an encrypted IPFS record' : ''}.`,
       onDone: async () => {
         if (pendingDEK && pendingCID) {
@@ -292,19 +304,6 @@ export default function Manufacturer() {
                       </div>
                       <p className="faint small" style={{ marginTop: 8 }}>These details are encrypted and stored only on IPFS - they do not go on the blockchain. Supply chain participants with access can decrypt and view them.</p>
                     </details>
-                  </div>
-                  <div className="span-all">
-                    <div className="field-label">What customers see when they scan the QR code</div>
-                    <div className="check-row">
-                      {PUBLIC_FIELDS.map(x => (
-                        <label key={x.key} className="check">
-                          <input type="checkbox" disabled={!canCreate} checked={(form.show & x.bit) !== 0}
-                            onChange={e => setForm(v => ({ ...v, show: e.target.checked ? v.show | x.bit : v.show & ~x.bit }))} />
-                          <span>{x.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <span className="field-hint">The product name, your company, the verification result and the chain of custody are always shown. Untick a detail to leave it off the public page; this cannot be changed after the product is created. Unticked details are hidden on this website only: they are still stored on the blockchain.</span>
                   </div>
                 </div>
                 {submitted && Object.keys(errors).length > 0 && <Alert type="error">Fill in all required fields before creating the product.</Alert>}

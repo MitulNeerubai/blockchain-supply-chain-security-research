@@ -201,3 +201,18 @@ export async function fetchHybridDecryptedJSON(dek, ref) {
   const bytes = await fetchHybridDecrypted(dek, ref)
   return JSON.parse(new TextDecoder().decode(bytes))
 }
+
+// ── Plain (unencrypted) IPFS upload ─────────────────────────────────────
+
+export async function uploadPlainJSON(signer, obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj))
+  checkBytes(bytes)
+  const { cid } = await publishToIPFS(signer, bytes)
+  return cid
+}
+
+export async function fetchPlainJSON(cid) {
+  const res = await fetch(IPFS_GATEWAY + cid)
+  if (!res.ok) throw new Error(`Gateway fetch failed (${res.status})`)
+  return res.json()
+}

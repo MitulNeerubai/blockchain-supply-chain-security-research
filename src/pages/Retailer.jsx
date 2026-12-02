@@ -155,7 +155,15 @@ function StoreList({ inv, inStore, returning, search, audits, buttons, verify, r
     ? allStore.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || (p.batchNumber || '').toLowerCase().includes(search.toLowerCase()))
     : allStore
   if (!filtered.length) return <Empty icon="🏪" title={allStore.length ? 'No matches' : 'No products in store'}>{allStore.length ? 'Try a different search.' : 'Accepted shipments appear here.'}</Empty>
-  const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
+  const allProducts = inv.data || []
+  const distributorOf = p => {
+    if (p.last) return p.last.kind === KIND.SHIP ? p.last.from : p.last.to
+    if (p.parent) {
+      const parent = allProducts.find(x => String(x.id) === String(p.parent))
+      if (parent) return distributorOf(parent)
+    }
+    return p.manufacturer
+  }
   return groupBy(filtered, distributorOf).map(([k, items]) => {
     const dt = distributorOf(items[0])
     return (

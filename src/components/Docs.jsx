@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { fetchDecryptedJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
-import { loadMyDEK } from '../lib/chain'
+import { loadMyDEK, loadPubData } from '../lib/chain'
 import { useSession } from '../lib/app'
 import { Alert, Button, Modal } from './ui'
 
@@ -17,6 +17,11 @@ export function parsePointer(ipfsCID) {
   }
 }
 
+export function hasDetails(ipfsCID) {
+  if (!ipfsCID) return false
+  try { const o = JSON.parse(ipfsCID); return !!(o?.cid || o?.pub) } catch { return false }
+}
+
 /**
  * Shows a product's encrypted off-chain record.
  * v1 (legacy): only the creating wallet can decrypt (signature-derived key).
@@ -26,8 +31,11 @@ export function RecordModal({ product, onClose }) {
   const s = useSession()
   const ref = parsePointer(product.ipfsCID)
   const [data, setData] = useState(null)
+  const [pub, setPub] = useState(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => { loadPubData(product).then(setPub).catch(() => {}) }, [product.id])
 
   async function reveal() {
     setErr(''); setLoading(true)
@@ -51,8 +59,13 @@ export function RecordModal({ product, onClose }) {
   return (
     <Modal title={`IPFS record - ${product.name} #${product.id}`} onClose={onClose} width={520}>
       <div className="stack">
-        {!ref ? (
+        {!ref && !pub ? (
           <Alert type="info">This product has no off-chain IPFS record.</Alert>
+        ) : !ref && pub ? (
+          <div className="stack" style={{ gap: 10 }}>
+            <IPFSRecordView data={pub} />
+            <p className="faint small">Public product data (inherited from parent product)</p>
+          </div>
         ) : !data ? (
           <>
             <p className="muted small">

@@ -206,7 +206,7 @@ function normProduct(p, last, parentId) {
   }
 }
 
-const CHUNK = 150
+const CHUNK = 20
 export async function loadProducts(ids) {
   const unique = [...new Set(ids.map(i => i.toString()))]
   if (!unique.length) return []

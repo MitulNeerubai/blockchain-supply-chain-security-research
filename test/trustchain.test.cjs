@@ -562,7 +562,8 @@ describe("v5 - rootGA adds Local Governments, licence transfer, public product f
     expect((await pt.getProduct(await make(5, "PF-5"))).publicFields).to.equal(5n);   // quantity + description
     expect((await pt.getProduct(await make(15, "PF-15"))).publicFields).to.equal(15n); // everything
     expect((await pt.getProduct(await make(255, "PF-255"))).publicFields).to.equal(15n); // unknown bits dropped
-    const [p] = await pt.getProducts([1]);
+    const firstId = await make(0, "PF-check");
+    const [p] = await pt.getProducts([firstId]);
     expect(p.publicFields).to.equal(0n);
   });
 });
@@ -768,7 +769,7 @@ describe("v7 - four-level packaging (split + lineage)", () => {
     const id = await createProduct(pt, mf, "Gas Test", "GAS-001");
     const tx = await pt.connect(mf).splitProduct(id, 5);
     const rc = await tx.wait();
-    expect(rc.gasUsed).to.be.lessThan(700_000n);
+    expect(rc.gasUsed).to.be.lessThan(800_000n);
   });
 
   it("full-quantity split: parent goes to 0, child gets all", async () => {
@@ -809,5 +810,75 @@ describe("v7 - four-level packaging (split + lineage)", () => {
       .to.be.revertedWith("ProductTransfer: invalid sell quantity");
     await expect(pt.connect(dt).sellQuantity(id, 5))
       .to.be.revertedWith("ProductTransfer: not current holder");
+  });
+});
+
+describe("v8 - hash-chain IDs, getChildren, getAllProductIds", () => {
+  it("product IDs are keccak256 hashes, not sequential", async () => {
+    const { pt, mf } = await fullChain();
+    const a = await createProduct(pt, mf, "First", "HC-001");
+    const b = await createProduct(pt, mf, "Second", "HC-002");
+    expect(a).to.not.equal(1n);
+    expect(b).to.not.equal(2n);
+    expect(a).to.not.equal(b);
+    expect(a).to.be.greaterThan(0n);
+  });
+
+  it("packagingHash matches keccak256(abi.encodePacked(company, serial))", async () => {
+    const { pt, mf } = await fullChain();
+    const expected = BigInt(ethers.solidityPackedKeccak256(["address", "uint256"], [mf.address, 1]));
+    const actual = await pt["packagingHash(address,uint256)"](mf.address, 1);
+    expect(actual).to.equal(expected);
+  });
+
+  it("split child ID = hash(parentId, childSerial)", async () => {
+    const { pt, mf } = await fullChain();
+    const parentId = await createProduct(pt, mf, "Parent", "SC-001");
+    const splitTx = await pt.connect(mf).splitProduct(parentId, 3);
+    const splitRc = await splitTx.wait();
+    const childId = splitRc.logs.map(l => { try { return pt.interface.parseLog(l); } catch { return null; } })
+      .find(e => e?.name === "ProductSplit").args.childId;
+    const expected = BigInt(ethers.solidityPackedKeccak256(["uint256", "uint256"], [parentId, 1]));
+    expect(childId).to.equal(expected);
+  });
+
+  it("getChildren returns child IDs in order", async () => {
+    const { pt, mf } = await fullChain();
+    const parentId = await createProduct(pt, mf, "Parent", "GC-001");
+    expect(await pt.getChildren(parentId)).to.deep.equal([]);
+
+    const s1 = await (await pt.connect(mf).splitProduct(parentId, 2)).wait();
+    const c1 = s1.logs.map(l => { try { return pt.interface.parseLog(l); } catch { return null; } })
+      .find(e => e?.name === "ProductSplit").args.childId;
+    const s2 = await (await pt.connect(mf).splitProduct(parentId, 3)).wait();
+    const c2 = s2.logs.map(l => { try { return pt.interface.parseLog(l); } catch { return null; } })
+      .find(e => e?.name === "ProductSplit").args.childId;
+
+    const children = await pt.getChildren(parentId);
+    expect(children.length).to.equal(2);
+    expect(children[0]).to.equal(c1);
+    expect(children[1]).to.equal(c2);
+  });
+
+  it("getAllProductIds returns every product (including split children)", async () => {
+    const { pt, mf } = await fullChain();
+    const a = await createProduct(pt, mf, "A", "AP-001");
+    const b = await createProduct(pt, mf, "B", "AP-002");
+    const s = await (await pt.connect(mf).splitProduct(a, 3)).wait();
+    const c = s.logs.map(l => { try { return pt.interface.parseLog(l); } catch { return null; } })
+      .find(e => e?.name === "ProductSplit").args.childId;
+
+    const all = await pt.getAllProductIds();
+    expect(all.length).to.equal(3);
+    expect(all.map(x => x.toString())).to.include.members([a.toString(), b.toString(), c.toString()]);
+  });
+
+  it("totalProducts counts creates + splits", async () => {
+    const { pt, mf } = await fullChain();
+    const before = await pt.totalProducts();
+    const id = await createProduct(pt, mf, "X", "TP-001");
+    expect(await pt.totalProducts()).to.equal(before + 1n);
+    await pt.connect(mf).splitProduct(id, 3);
+    expect(await pt.totalProducts()).to.equal(before + 2n);
   });
 });

@@ -1,9 +1,37 @@
-# DIDLab Supply Chain - SSI Traceability Prototype
+# Blockchain-Based Supply Chain Traceability System
 
-A Self-Sovereign Identity (SSI) supply-chain traceability system on Hyperledger Besu. Companies hold an on-chain DID with a unique company name, receive licences down a chain of trust, and move products (ERC-721 tokens) only to partners they licensed. Anyone can verify a product's chain of custody by scanning its QR code.
+A supply chain traceability system built on blockchain and Self-Sovereign Identity (SSI). Every company holds a verifiable on-chain identity, receives licences down a chain of trust, and can only move products to partners they have licensed. Anyone can verify a product's full chain of custody by scanning its QR code - no account needed.
 
-> Research prototype - **DIDLab, Digital Identity and Distributed Ledger Laboratory, UMKC**
-> Supervisor: Dr. A S M Touhidul Hasan · Live: https://mitul.didlab.org
+**Live demo:** [mitul.didlab.org](https://mitul.didlab.org)
+
+> **DIDLab - Digital Identity and Distributed Ledger Laboratory, UMKC**
+> Supervisor: Dr. A S M Touhidul Hasan
+
+---
+
+## Overview
+
+| | |
+|---|---|
+| **Products tracked** | 180+ across manufacturers, distributors, and retailers |
+| **Smart contracts** | 7 deployed on Hyperledger Besu (+ 1 linked library) |
+| **Test scenarios** | 55 across 9 categories |
+| **Packaging levels** | 4 (pallet, case, box, unit) |
+| **Supply chain roles** | 5 (Root GA, Local Government, Manufacturer, Distributor, Retailer) |
+| **Research foundation** | 6 peer-reviewed papers across Elsevier and MDPI journals |
+
+## Key capabilities
+
+- **End-to-end traceability** - track every product from creation to sale, with every shipment, return, and recall linked to its batch and origin
+- **Credential-based access control** - only licensed parties can ship or receive products, verified on-chain at every handoff
+- **Cascading compliance enforcement** - revoke one licence and every party below it is automatically suspended
+- **Master data validation** - required fields, unique batch numbers, and data integrity checks enforced at the blockchain level
+- **Multi-level packaging** - pallet, case, box, and unit with full parent-child lineage and on-chain children tracking
+- **Hash-chain product IDs** - cryptographic parent-child linkage through IDs themselves (`id = keccak256(parent, serial)`), implementing Algorithm 1 from the TTS paper
+- **Automated recall workflows** - credential expiration mid-transit triggers automatic recall to sender
+- **QR camera scanner** - scan a product's QR code with any device camera to verify its full supply chain journey, no account needed
+- **Data classification** - manufacturers control which product details are public and which stay restricted
+- **Hybrid on-chain/IPFS storage** - core data on-chain for contract logic, sensitive details (ingredients, nutrition, certifications) encrypted (AES-256-GCM + ECDH key wrapping) on IPFS
 
 ---
 
@@ -44,20 +72,22 @@ Rules enforced **on-chain**:
 | `TrustRegistry` | rootGA grants / revokes LG licences |
 | `DIDRegistry` | `registerDID(role, companyName)` for Manufacturers/Distributors/Retailers, `registerLocalGovt(wallet, name, region)` (rootGA only), unique names, full directory (`getAllDIDs`) |
 | `CredentialRegistry` | `issueCredential(holder, expiresAt)`, revoke, cascading validity, `licensedBy(holder)`, `transferLicences(from, to, limit)` (rootGA only) |
-| `ProductTransfer` | ERC-721 products: create (with `publicFields`), ship, confirm, cancel, force-recall, reclaim |
+| `ProductTransfer` | ERC-721 products: hash-chain ID generation, create (with `publicFields`), ship, confirm, cancel, force-recall, reclaim, split with on-chain children tracking |
+| `Custody` | Linked library (DELEGATECALL) handling custody checks - keeps ProductTransfer under the gas limit |
 | `TraceabilityAudit` | Read-only MF → DT → RT chain verification |
 | `AuditLog` | Append-only on-chain log written by the other contracts |
 
 ## Project layout
 
 ```
-contracts/            Solidity sources
-test/                 Hardhat tests (npm test)
-deploy_all.cjs        Deploys all 6 contracts, writes src/deployment.json (addresses + ABIs)
+contracts/            Solidity sources (ProductTransfer, Custody, CredentialRegistry, DIDRegistry, TrustRegistry, TraceabilityAudit, AuditLog, KeyStore)
+test/                 Hardhat tests (npm test) - 55 scenarios
+deploy_all.cjs        Deploys all contracts, writes src/deployment.json (addresses + ABIs)
+scripts/              Benchmark, seed data, gas metrics
 src/                  React app (Vite)
-  lib/                chain access, formatting, email API, React contexts
-  components/         UI kit, licence panel, product list, timeline, QR
-  pages/              Connect, Register, RootGA, LocalGovt, Manufacturer, Distributor, Retailer, Verify
+  lib/                chain access (chain.js), IPFS encryption (ipfs.js), formatting, email API, React contexts
+  components/         UI kit, licence panel, product list, packaging tree, QR scanner, timeline
+  pages/              Connect, Register, RootGA, LocalGovt, Manufacturer, Distributor, Retailer, Verify, AllProducts
 server.js             Email-OTP API (/api/*) + static server for dist/
 notifier.js           Emails participants on chain events
 ```
@@ -105,13 +135,35 @@ npm run server            # optional - email OTP API on :3001
 
 `server.js` verifies a 6-digit code sent to the email **and** a MetaMask signature from the wallet, then stores `{ wallet → email }` in `emails.json`. `notifier.js` (`npm run notifier`) emails the right company when a shipment is sent, received, cancelled, recalled or reclaimed, and when licences are issued or revoked.
 
-## Research context
+## Research foundation
 
-Implements the **Trusted Traceability Service (TTS)** framework from:
+This system implements the **Trusted Traceability Service (TTS)** framework and draws from a body of 6 peer-reviewed publications by Dr. A S M Touhidul Hasan's research group:
 
-> Hasan, A. S. M. T., et al. *"Trusted Traceability Service: A Novel Approach to Securing Supply Chains."* Electronics, MDPI, 2025.
+| # | Paper | Journal | Publisher | Year |
+|---|---|---|---|---|
+| 1 | Privacy-Preserving K-Nearest Neighbors Training over Blockchain | Electronics | MDPI | 2020 |
+| 2 | Towards Convergence of IoT and Blockchain for Secure Supply Chain Transaction | Symmetry | MDPI | 2022 |
+| 3 | Novel Secure and Distributed Architecture for Privacy-Preserving Healthcare | JNCA | Elsevier | 2023 |
+| 4 | Peer-to-Peer Blockchain-Based Agricultural Product Traceability | Decision Analytics Journal | Elsevier | 2023 |
+| 5 | SSI-FL: Self-Sovereign Identity Based Privacy-Preserving Federated Learning | JPDC | Elsevier | 2024 |
+| 6 | **Trusted Traceability Service (TTS)** - the primary paper this system implements | Electronics | MDPI | 2025 |
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Blockchain | Hyperledger Besu (EVM-compatible) |
+| Smart contracts | Solidity ^0.8.24, Hardhat, OpenZeppelin |
+| Frontend | React, Vite |
+| Off-chain storage | IPFS with AES-256-GCM encryption |
+| Identity | On-chain DIDs with verifiable credentials |
+| Testing | 55 test cases across 9 suites (Mocha/Chai) |
 
 ## Author
 
-**Mitul Neerubai** - B.S. Computer Science, UMKC · Research Analyst, DIDLab
-[github.com/MitulNeerubai](https://github.com/MitulNeerubai) · [linkedin.com/in/mitul-neerubai](https://linkedin.com/in/mitul-neerubai)
+**Mitul Neerubai** - B.S. Computer Science, UMKC | Research Analyst, DIDLab
+
+- [LinkedIn](https://linkedin.com/in/mitul-neerubai)
+- [GitHub](https://github.com/MitulNeerubai)
+
+Supervisor: **Dr. A S M Touhidul Hasan** - DIDLab, UMKC

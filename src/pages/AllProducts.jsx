@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { loadAllProducts } from '../lib/chain'
 import { go, useDirectory, useLoad } from '../lib/app'
-import { STATUS, fmtDate } from '../lib/format'
+import { STATUS, fmtDate, shortId } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Empty, Loading } from '../components/ui'
 import { StatusPill, locationOf } from '../components/Products'
 import { FilterChips } from '../components/ProductList'
@@ -18,7 +18,7 @@ export function ProductTable({ rows }) {
         <tbody>
           {rows.map(p => (
             <tr key={p.id} onClick={() => go('/product/' + p.id)} title="Open product page">
-              <td className="pid">{p.id}</td>
+              <td className="pid">{shortId(p.id)}</td>
               <td>
                 <a href={`#/product/${p.id}`} className="strong" onClick={e => e.stopPropagation()}>{p.name}</a>
                 <div className="faint small">

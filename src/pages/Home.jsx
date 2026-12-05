@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { go, useDirectory, useNetwork } from '../lib/app'
 import { Button } from '../components/ui'
+import { ScanButton } from '../components/QRScanner'
 import { useAllProducts } from './AllProducts'
 
 /** Landing page: one job - check a product. Everything else is one click away in the top bar. */
@@ -36,9 +37,10 @@ export default function Home() {
           <input className={`input home-input${err ? ' invalid' : ''}`} inputMode="numeric" autoFocus aria-label="Product number"
             placeholder="Product number" value={id} onChange={e => { setId(e.target.value); setErr('') }} />
           <Button type="submit" size="lg">Verify</Button>
+          <ScanButton size="lg" label="Scan QR" />
         </form>
         {err ? <p className="field-error home-note">{err}</p>
-          : <p className="faint small home-note">Have a QR code on the label? Point your phone camera at it and the result opens by itself.</p>}
+          : <p className="faint small home-note">Have a QR code? Click "Scan QR" to open the camera, or point your phone camera at it.</p>}
       </section>
 
       <div className="home-stats">

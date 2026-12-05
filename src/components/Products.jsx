@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
-import { loadAudit, loadProduct, loadProducts, reader } from '../lib/chain'
+import { loadAuditWithLineage, loadProduct, loadProducts, reader } from '../lib/chain'
 import { go, useDirectory, useLoad, useSession, useTx } from '../lib/app'
-import { KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, sameAddr } from '../lib/format'
+import { KIND, STATUS, STATUS_PILL, errMsg, fmtDate, fmtDateTime, sameAddr, shortId } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Entity, Loading, Modal, CopyButton } from './ui'
 
 export const verifyUrl = id => `${window.location.origin}${window.location.pathname}#/product/${id}`
@@ -82,7 +82,7 @@ export function QRModal({ product, onClose }) {
       <div className="stack center">
         <div>
           <div className="strong">{product.name}</div>
-          <div className="pid">Product #{product.id}</div>
+          <div className="pid">Product #{shortId(product.id)}</div>
         </div>
         {src ? <img className="qr-img" src={src} alt={`QR code for product ${product.id}`} /> : <Loading />}
         <p className="muted small">Anyone can scan this to verify the full chain of custody - no wallet needed.</p>
@@ -103,7 +103,7 @@ export function HistoryModal({ id, onClose }) {
   const [err, setErr] = useState('')
   useEffect(() => { loadProduct(id).then(setP).catch(e => setErr(errMsg(e))) }, [id])
   return (
-    <Modal title={`Product #${id} history`} onClose={onClose} width={560}>
+    <Modal title={`Product #${shortId(id)} history`} onClose={onClose} width={560}>
       {err ? <Alert type="error">{err}</Alert> : !p ? <Loading /> : (
         <div className="stack">
           <div className="row-between"><b>{p.name}</b><StatusPill status={p.status} /></div>
@@ -162,10 +162,10 @@ export function ProductLookup() {
     if (!/^\d+$/.test(n) || n === '0') return setState(st => ({ ...st, err: 'Enter a product number, e.g. 1.' }))
     setState({ loading: true, err: '', product: null, audit: null, reclaim: null })
     try {
-      const [product, audit, rc] = await Promise.all([loadProduct(n), loadAudit(n), reader().pt.reclaimable(n)])
-      setState({ loading: false, err: '', product, audit, reclaim: { ok: rc[0], reason: rc[1] } })
+      const [product, auditResult, rc] = await Promise.all([loadProduct(n), loadAuditWithLineage(n), reader().pt.reclaimable(n)])
+      setState({ loading: false, err: '', product, audit: auditResult.audit, reclaim: { ok: rc[0], reason: rc[1] } })
     } catch (e2) {
-      setState({ loading: false, err: /not found/i.test(errMsg(e2)) ? `No product #${n} exists.` : errMsg(e2), product: null, audit: null, reclaim: null })
+      setState({ loading: false, err: /not found/i.test(errMsg(e2)) ? `No product #${shortId(n)} exists.` : errMsg(e2), product: null, audit: null, reclaim: null })
     }
   }
 
@@ -192,7 +192,7 @@ export function ProductLookup() {
                 <div className="lic-row" key={p2.id} style={{ cursor: 'pointer' }} onClick={() => { setId(p2.id); search(null, p2.id) }}>
                   <div className="grow">
                     <span className="strong">{p2.name}</span>
-                    <span className="pid" style={{ marginLeft: 6 }}>#{p2.id}</span>
+                    <span className="pid" style={{ marginLeft: 6 }}>#{shortId(p2.id)}</span>
                     {p2.batchNumber && <span className="faint small" style={{ marginLeft: 8 }}>Batch {p2.batchNumber}</span>}
                     <span className="faint small" style={{ marginLeft: 8 }}>Qty {p2.quantity}</span>
                   </div>
@@ -209,7 +209,7 @@ export function ProductLookup() {
 
       {p && (
         <div className="stack">
-          <Card title={p.name} subtitle={`Product #${p.id}`} actions={<><StatusPill status={p.status} /><Button variant="secondary" size="sm" onClick={() => setQr(true)}>QR</Button></>}>
+          <Card title={p.name} subtitle={`Product #${shortId(p.id)}`} actions={<><StatusPill status={p.status} /><Button variant="secondary" size="sm" onClick={() => setQr(true)}>QR</Button></>}>
             <div className="stack">
               <div className="kv">
                 <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></div></div>

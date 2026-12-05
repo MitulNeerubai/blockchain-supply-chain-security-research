@@ -24,7 +24,8 @@ contract ProductTransfer is ERC721 {
     DIDRegistry        public immutable didRegistry;
     AuditLog           public immutable auditLog;
 
-    uint256 private _nextId = 1;
+    uint256 private _totalProducts;
+    uint256[] private _allProductIds;
 
     mapping(uint256 => Custody.Product)          private _products;
     mapping(uint256 => Custody.TransferRecord[]) private _history;
@@ -37,8 +38,12 @@ contract ProductTransfer is ERC721 {
     mapping(address => mapping(bytes32 => uint256)) private _batchUsedBy;
     /// Four-level packaging: child → parent link for split products.
     mapping(uint256 => uint256)   private _parentOf;
+    /// parent → ordered list of child token IDs.
+    mapping(uint256 => uint256[]) private _childrenOf;
     /// parent → count of active (non-deleted) split children.
     mapping(uint256 => uint256) private _activeChildCount;
+    /// manufacturer → number of top-level products created (serial counter for hash-chain IDs).
+    mapping(address => uint256) private _mfSerial;
 
     event ProductCreated(uint256 indexed id, address indexed manufacturer, string name);
     event ProductDeleted(uint256 indexed id, address indexed manufacturer);
@@ -81,7 +86,9 @@ contract ProductTransfer is ERC721 {
         bytes32 bk = Custody.batchKey(batchNumber);
         require(_batchUsedBy[msg.sender][bk] == 0, "ProductTransfer: you already used this batch number");
 
-        id = _nextId++;
+        uint256 serial = ++_mfSerial[msg.sender];
+        id = packagingHash(msg.sender, serial);
+        require(_products[id].id == 0, "ProductTransfer: hash collision");
         _batchUsedBy[msg.sender][bk] = id;
         _products[id] = Custody.Product({
             id: id, name: name, ipfsCID: ipfsCID, manufacturer: msg.sender,
@@ -89,6 +96,8 @@ contract ProductTransfer is ERC721 {
             createdAt: block.timestamp, quantity: quantity, description: description, batchNumber: batchNumber,
             publicFields: publicFields & 15
         });
+        _totalProducts++;
+        _allProductIds.push(id);
         _manufacturerProducts[msg.sender].push(id);
         _indexHolder(msg.sender, id);
         _mint(msg.sender, id);
@@ -243,7 +252,9 @@ contract ProductTransfer is ERC721 {
 
         p.quantity -= qty;
 
-        childId = _nextId++;
+        uint256 childSerial = _childrenOf[productId].length + 1;
+        childId = packagingHash(productId, childSerial);
+        require(_products[childId].id == 0, "ProductTransfer: hash collision");
         _products[childId] = Custody.Product({
             id: childId,
             name: p.name,
@@ -260,7 +271,10 @@ contract ProductTransfer is ERC721 {
         });
 
         _parentOf[childId] = productId;
+        _childrenOf[productId].push(childId);
         _activeChildCount[productId]++;
+        _totalProducts++;
+        _allProductIds.push(childId);
         _manufacturerProducts[p.manufacturer].push(childId);
         _indexHolder(msg.sender, childId);
         _mint(msg.sender, childId);
@@ -290,7 +304,8 @@ contract ProductTransfer is ERC721 {
     function getProduct(uint256 productId) external view productExists(productId) returns (Custody.Product memory) { return _products[productId]; }
     function getTransferHistory(uint256 productId) external view productExists(productId) returns (Custody.TransferRecord[] memory) { return _history[productId]; }
     function getTransferCount(uint256 productId) external view returns (uint256) { return _history[productId].length; }
-    function totalProducts() external view returns (uint256) { return _nextId - 1; }
+    function totalProducts() external view returns (uint256) { return _totalProducts; }
+    function getAllProductIds() external view returns (uint256[] memory) { return _allProductIds; }
     function getManufacturerProducts(address manufacturer) external view returns (uint256[] memory) { return _manufacturerProducts[manufacturer]; }
     function getHolderProducts(address holder) external view returns (uint256[] memory) { return _holderProducts[holder]; }
     function getShipmentsTo(address recipient) external view returns (uint256[] memory) { return _shipmentsTo[recipient]; }
@@ -320,6 +335,22 @@ contract ProductTransfer is ERC721 {
     // ── Packaging views ────────────────────────────────────────────────────
     /// @notice Parent token (0 for an original product, non-zero for a split child).
     function getParent(uint256 productId) external view returns (uint256) { return _parentOf[productId]; }
+
+    /// @notice All child tokens created by splitting this product.
+    function getChildren(uint256 productId) external view returns (uint256[] memory) { return _childrenOf[productId]; }
+
+    /// @notice Hash-chain ID generation (Paper 6, Algorithm 1).
+    ///         Top-level: packagingHash(manufacturerAddress, serial).
+    ///         Split child: packagingHash(parentId, childSerial).
+    ///         Produces a deterministic, collision-resistant uint256 ID that
+    ///         cryptographically links children to their parent.
+    function packagingHash(address company, uint256 serial) public pure returns (uint256) {
+        return uint256(keccak256(abi.encodePacked(company, serial)));
+    }
+
+    function packagingHash(uint256 parentId, uint256 serial) public pure returns (uint256) {
+        return uint256(keccak256(abi.encodePacked(parentId, serial)));
+    }
 
     // ── Internal ────────────────────────────────────────────────────────────
     function _send(Custody.Product storage p, address to, Custody.Kind kind, string memory note) internal {

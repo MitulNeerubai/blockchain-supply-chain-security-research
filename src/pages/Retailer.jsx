@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { loadAudit, loadProducts, reader } from '../lib/chain'
+import { loadAuditWithLineage, loadProducts, reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, errMsg, sameAddr } from '../lib/format'
 import { Alert, Button, Card, Empty, Entity, Field, Loading, Stat, Tabs } from '../components/ui'
@@ -9,9 +9,6 @@ import { AuditVerdict, ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { GroupBox, IncomingList, PairPill, ProductItem, SplitForm, groupBy, useIncoming, useProductModals, useReturn } from '../components/ProductList'
-
-/** The distributor a retailer's product came from. */
-const distributorOf = p => (p.last ? (p.last.kind === KIND.SHIP ? p.last.from : p.last.to) : p.manufacturer)
 
 export default function Retailer() {
   const s = useSession()
@@ -38,9 +35,8 @@ export default function Retailer() {
   async function verify(p) {
     setAudits(a => ({ ...a, [p.id]: 'loading' }))
     try {
-      let r = await loadAudit(p.id)
-      if (!r.verified && p.parent) r = await loadAudit(p.parent)
-      setAudits(a => ({ ...a, [p.id]: r }))
+      const { audit } = await loadAuditWithLineage(p.id)
+      setAudits(a => ({ ...a, [p.id]: audit }))
     } catch (e) { setAudits(a => ({ ...a, [p.id]: { verified: false, failReason: errMsg(e) } })) }
   }
 

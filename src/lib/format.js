@@ -4,6 +4,7 @@ export const ZERO = ethers.ZeroAddress
 export const DAY = 86400
 
 export const short = a => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '')
+export const shortId = id => { const s = String(id); return s.length > 12 ? s.slice(0, 6) + '...' + s.slice(-4) : s }
 export const sameAddr = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
 export const isZero = a => !a || a === ZERO
 

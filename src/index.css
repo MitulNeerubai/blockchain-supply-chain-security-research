@@ -241,6 +241,25 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .split-form { display: flex; flex-direction: column; gap: 4px; }
 .split-form .field-error { font-size: 12px; }
 .split-hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ── Packaging tree (Verify page lineage + dashboard inline tree) ── */
+.pkg-tree { display: flex; flex-direction: column; gap: 4px; }
+.pkg-node { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
+.pkg-connector { opacity: 0.4; font-family: var(--mono); width: 14px; text-align: center; flex-shrink: 0; }
+.pkg-level { font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); }
+.pkg-current { background: var(--brand-bg); border-color: var(--brand); color: var(--brand); }
+.pkg-tree-inline { margin-top: 8px; }
+.pkg-tree-toggle { display: flex; align-items: center; gap: 4px; padding: 4px 0; }
+.pkg-tree-children { margin-top: 2px; }
+.pkg-node-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 13px; }
+.pkg-level-sm { font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 5px; border-radius: 3px; }
+.pkg-level-pallet { background: #dbeafe; color: #1e40af; }
+.pkg-level-case { background: #fef3c7; color: #92400e; }
+.pkg-level-box { background: #d1fae5; color: #065f46; }
+.pkg-level-unit { background: #f3e8ff; color: #6b21a8; }
+.pkg-level-package { background: var(--surface-2); color: var(--text-2); }
+.pkg-expand-btn { background: none; border: 1px solid var(--border); border-radius: 3px; width: 18px; height: 18px; font-size: 12px; line-height: 1; cursor: pointer; color: var(--text-2); display: flex; align-items: center; justify-content: center; }
+.pkg-expand-btn:hover { background: var(--surface-2); }
 .pid { font-family: var(--mono); font-size: 12px; color: var(--text-3); }
 
 /* ── Timeline ─────────────────────────────────────────────── */

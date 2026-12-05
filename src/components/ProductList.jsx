@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { grantIPFSAccess, loadProducts, loadReclaimable, reader, storeOwnWrappedKey } from '../lib/chain'
 import { uploadHybridJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
-import { KIND, fmtDate, sameAddr, short } from '../lib/format'
+import { KIND, fmtDate, sameAddr, short, shortId } from '../lib/format'
 import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
 import { HistoryModal, LastNote, QRModal, StatusPill, locationOf } from './Products'
 import { RecordModal, hasDetails, parsePointer } from './Docs'
@@ -17,7 +17,7 @@ export function ProductItem({ p, actions, foot, warn }) {
         <div className="grow">
           <div className="row" style={{ gap: 8 }}>
             <span className="item-title">{p.name}</span>
-            <span className="pid">#{p.id}</span>
+            <span className="pid">#{shortId(p.id)}</span>
             <StatusPill status={p.status} />
             {p.last?.kind === KIND.RETURN && p.status === 1 && <Pill tone="amber">Return</Pill>}
             {p.parent && <Pill tone="blue">Split from #{p.parent}</Pill>}
@@ -113,30 +113,37 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
 
 export const PACKAGING_LEVELS = ['Pallet', 'Case', 'Box', 'Unit']
 
-/** Split a product into one or two children. Dropdown to pick any level below current. */
+/** Break down a product into N smaller packages at a chosen level. */
 export function SplitForm({ product, onSplit }) {
   const s = useSession()
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
+  const [mode, setMode] = useState('even')
   const [confirm, setConfirm] = useState(false)
-  const [qty1, setQty1] = useState('')
-  const [qty2, setQty2] = useState('')
+  const [count, setCount] = useState('')
+  const [customQtys, setCustomQtys] = useState([])
+  const [progress, setProgress] = useState(null)
   const curLevel = product.packagingLevel || 'Pallet'
   const levelIdx = PACKAGING_LEVELS.indexOf(curLevel)
   const availLevels = PACKAGING_LEVELS.slice(levelIdx + 1)
   const [pkg, setPkg] = useState(availLevels[0] || 'Unit')
   const max = Number(product.quantity)
-  const n1 = Number(qty1)
-  const n2 = qty2 === '' ? 0 : Number(qty2)
-  const total = (qty1 !== '' ? n1 : 0) + (qty2 !== '' ? n2 : 0)
-  const remaining = max - total
-  const ok1 = qty1 !== '' && n1 >= 1 && Number.isInteger(n1)
-  const ok2 = qty2 === '' || (n2 >= 1 && Number.isInteger(n2))
-  const valid = ok1 && ok2 && total >= 1 && total <= max
   const key = 'split:' + product.id
   const targetIdx = PACKAGING_LEVELS.indexOf(pkg)
   const skipped = PACKAGING_LEVELS.slice(levelIdx + 1, targetIdx)
   const skipping = skipped.length > 0
+
+  const nCount = Number(count)
+  const evenQty = nCount > 0 ? Math.floor(max / nCount) : 0
+  const evenRemainder = nCount > 0 ? max - evenQty * nCount : 0
+
+  const customTotal = customQtys.reduce((s, q) => s + (Number(q) || 0), 0)
+  const customRemaining = max - customTotal
+
+  const isEven = mode === 'even'
+  const valid = isEven
+    ? nCount >= 1 && nCount <= 50 && evenQty >= 1
+    : customQtys.length >= 1 && customQtys.every(q => Number(q) >= 1 && Number.isInteger(Number(q))) && customTotal >= 1 && customTotal <= max
 
   if (!availLevels.length) return null
 
@@ -146,11 +153,9 @@ export function SplitForm({ product, onSplit }) {
     let pendingCID = null
     try {
       const ref = await uploadHybridJSON(s.signer, {
-        type: 'packaging', packagingLevel: pkg,
-        parentId: Number(product.id), productName: product.name,
-        quantitySplit: qty, parentQuantityBefore: Number(product.quantity),
-        batchNumber: product.batchNumber, manufacturer: product.manufacturer,
+        type: 'packaging',
         splitBy: s.address, splitAt: new Date().toISOString(),
+        parentQuantityBefore: Number(product.quantity),
       })
       const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2, pkg }
       pointer = JSON.stringify(ptrObj)
@@ -158,7 +163,7 @@ export function SplitForm({ product, onSplit }) {
       pendingCID = ref.cid
     } catch { /* IPFS is supplementary */ }
     const ok = await run(key, () => s.write.pt['splitProduct(uint256,uint256,string)'](product.id, qty, pointer), {
-      success: `Split ${qty} unit${qty > 1 ? 's' : ''} into a new ${pkg.toLowerCase()}.`,
+      success: `Created ${pkg.toLowerCase()} with ${qty} unit${qty > 1 ? 's' : ''}.`,
     })
     if (ok && pendingDEK && pendingCID) {
       try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
@@ -170,46 +175,91 @@ export function SplitForm({ product, onSplit }) {
   async function doSplit() {
     if (skipping && !confirm) { setConfirm(true); return }
     setConfirm(false)
-    const ok = await splitOne(n1)
-    if (ok && qty2 !== '' && n2 >= 1) await splitOne(n2)
-    setQty1(''); setQty2(''); setOpen(false)
+    const qtys = isEven ? Array(nCount).fill(evenQty) : customQtys.map(Number)
+    setProgress({ done: 0, total: qtys.length })
+    for (let i = 0; i < qtys.length; i++) {
+      const ok = await splitOne(qtys[i])
+      if (!ok) { setProgress(null); return }
+      setProgress({ done: i + 1, total: qtys.length })
+    }
+    setProgress(null)
+    setCount(''); setCustomQtys([]); setOpen(false)
     await onSplit?.()
   }
 
-  function close() { setOpen(false); setConfirm(false); setQty1(''); setQty2('') }
+  function close() { setOpen(false); setConfirm(false); setCount(''); setCustomQtys([]); setProgress(null) }
 
   if (!open) return (
     <div className="split-hint">
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>✂ Split into smaller packages</Button>
-      <span className="small muted">Ship sends all {product.quantity} units. Split first to send a portion.</span>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>Break down into packages</Button>
+      <span className="small muted">{max} units - split into {availLevels[0]?.toLowerCase()}s to ship portions</span>
     </div>
   )
 
   return (
     <div className="split-form" style={{ padding: '10px 0' }}>
       <div style={{ textAlign: 'center', marginBottom: 8 }}>
-        <span className="pill pill-blue" style={{ fontSize: 13 }}>{curLevel} - {max} units</span>
+        <span className="badge pill-blue" style={{ fontSize: 13 }}>{curLevel} #{shortId(product.id)} - {max} units</span>
       </div>
       <div className="row" style={{ justifyContent: 'center', gap: 8, marginBottom: 10 }}>
-        <span className="small" style={{ whiteSpace: 'nowrap' }}>Split into</span>
+        <span className="small" style={{ whiteSpace: 'nowrap' }}>Break down into</span>
         <select className="select" value={pkg} onChange={e => { setPkg(e.target.value); setConfirm(false) }} style={{ maxWidth: 120 }}>
           {availLevels.map(l => <option key={l} value={l}>{l}s</option>)}
         </select>
       </div>
-      <div style={{ display: 'flex', gap: 12, justifyContent: 'center', marginBottom: 6 }}>
-        <div style={{ textAlign: 'center' }}>
-          <input className="input" type="number" min="1" max={max} step="1" placeholder="Qty"
-            value={qty1} onChange={e => setQty1(e.target.value)} style={{ width: 90, textAlign: 'center' }} autoFocus />
-          <div className="small muted" style={{ marginTop: 2 }}>{pkg} 1</div>
-        </div>
-        <div style={{ textAlign: 'center' }}>
-          <input className="input" type="number" min="1" max={Math.max(0, max - n1)} step="1" placeholder="Qty"
-            value={qty2} onChange={e => setQty2(e.target.value)} style={{ width: 90, textAlign: 'center' }} />
-          <div className="small muted" style={{ marginTop: 2 }}>{pkg} 2 (optional)</div>
-        </div>
+
+      <div className="row" style={{ justifyContent: 'center', gap: 12, marginBottom: 10 }}>
+        <button className={`chip${isEven ? ' active' : ''}`} onClick={() => setMode('even')}>Even split</button>
+        <button className={`chip${!isEven ? ' active' : ''}`} onClick={() => setMode('custom')}>Custom quantities</button>
       </div>
-      {total > 0 && remaining > 0 && <div className="small muted" style={{ textAlign: 'center' }}>{remaining} units stay in the original {curLevel.toLowerCase()}</div>}
-      {total > max && <div className="field-error" style={{ textAlign: 'center' }}>Total ({total}) exceeds available ({max})</div>}
+
+      {isEven ? (
+        <div style={{ textAlign: 'center' }}>
+          <div className="row" style={{ justifyContent: 'center', gap: 8, marginBottom: 6 }}>
+            <span className="small">How many {pkg.toLowerCase()}s?</span>
+            <input className="input" type="number" min="1" max="50" step="1" placeholder="#"
+              value={count} onChange={e => setCount(e.target.value)} style={{ width: 70, textAlign: 'center' }} autoFocus />
+          </div>
+          {nCount > 0 && evenQty >= 1 && (
+            <div className="small muted">
+              {nCount} {pkg.toLowerCase()}{nCount > 1 ? 's' : ''} x {evenQty} units each
+              {evenRemainder > 0 && ` (${evenRemainder} units remain in the original ${curLevel.toLowerCase()})`}
+            </div>
+          )}
+          {nCount > 0 && evenQty < 1 && <div className="field-error">Not enough units - reduce the count</div>}
+        </div>
+      ) : (
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+            {customQtys.map((q, i) => (
+              <div key={i} style={{ textAlign: 'center' }}>
+                <input className="input" type="number" min="1" step="1" placeholder="Qty"
+                  value={q} onChange={e => { const a = [...customQtys]; a[i] = e.target.value; setCustomQtys(a) }}
+                  style={{ width: 70, textAlign: 'center' }} />
+                <div className="small muted">{pkg} {i + 1}
+                  <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)', fontSize: 11, marginLeft: 4 }}
+                    onClick={() => setCustomQtys(customQtys.filter((_, j) => j !== i))}>x</button>
+                </div>
+              </div>
+            ))}
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <Button variant="ghost" size="sm" onClick={() => setCustomQtys([...customQtys, ''])} disabled={customQtys.length >= 50}>+ Add</Button>
+            </div>
+          </div>
+          {customQtys.length > 0 && <div className="small muted">Total: {customTotal} of {max} units{customRemaining > 0 ? ` (${customRemaining} remain)` : ''}</div>}
+          {customTotal > max && <div className="field-error">Total ({customTotal}) exceeds available ({max})</div>}
+        </div>
+      )}
+
+      {progress && (
+        <div style={{ textAlign: 'center', marginTop: 8 }}>
+          <div className="small"><b>Creating {pkg.toLowerCase()}s: {progress.done}/{progress.total}</b></div>
+          <div style={{ background: 'var(--border)', borderRadius: 4, height: 6, marginTop: 4 }}>
+            <div style={{ background: 'var(--primary)', borderRadius: 4, height: 6, width: `${(progress.done / progress.total) * 100}%`, transition: 'width 0.3s' }} />
+          </div>
+        </div>
+      )}
+
       {confirm && <Modal title="Skip packaging levels?" onClose={() => setConfirm(false)} width={440}>
         <div className="stack">
           <p>You are splitting a <b>{curLevel}</b> directly into <b>{pkg}s</b>, skipping {skipped.map(l => l + 's').join(' and ')}.</p>
@@ -221,10 +271,12 @@ export function SplitForm({ product, onSplit }) {
         </div>
       </Modal>}
       <div className="row" style={{ justifyContent: 'center', marginTop: 8, gap: 8 }}>
-        <Button variant="secondary" disabled={!valid || !!busy} loading={busy === key} onClick={doSplit}>
-          ✂ Split{qty2 !== '' && n2 >= 1 ? ` into 2 ${pkg.toLowerCase()}s` : ''}
+        <Button variant="secondary" disabled={!valid || !!busy || !!progress} loading={busy === key} onClick={doSplit}>
+          {isEven
+            ? `Create ${nCount || '?'} ${pkg.toLowerCase()}${nCount !== 1 ? 's' : ''}`
+            : customQtys.length ? `Create ${customQtys.length} ${pkg.toLowerCase()}${customQtys.length > 1 ? 's' : ''}` : `Add ${pkg.toLowerCase()}s above`}
         </Button>
-        <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
+        <Button variant="ghost" size="sm" onClick={close} disabled={!!progress}>Cancel</Button>
       </div>
     </div>
   )
@@ -277,7 +329,7 @@ export function useReturn(onDone) {
     <Modal title="Return to sender" onClose={() => setTarget(null)} width={500}>
       <div className="stack">
         <p className="muted">
-          Send <b>{target.p.name}</b> <span className="pid">#{target.p.id}</span> back to <b>{d.name(target.to)}</b>.
+          Send <b>{target.p.name}</b> <span className="pid">#{shortId(target.p.id)}</span> back to <b>{d.name(target.to)}</b>.
           It shows up in their <i>Incoming</i> list; custody moves back to them once they accept it. You can cancel the return until then.
         </p>
         <div>
@@ -315,7 +367,7 @@ export function useDelete(onDone) {
   const modal = p && (
     <Modal title="Delete product?" onClose={() => setP(null)} width={460}>
       <div className="stack">
-        <Alert type="warning" title={`"${p.name}" #${p.id}`}>
+        <Alert type="warning" title={`"${p.name}" #${shortId(p.id)}`}>
           This permanently removes the product token. Its record stays on-chain marked <b>Deleted</b> (blockchains never forget),
           but it can no longer be shipped. Only possible because it never left your stock.
         </Alert>
@@ -368,7 +420,7 @@ export function CallBackBanner({ items, info, onDone }) {
   return (
     <Alert type="warning" title={`${due.length} product${due.length === 1 ? '' : 's'} affected by a revoked or expired licence`}
       action={<Button size="sm" variant="secondary" loading={busy === 'reclaim-all'} onClick={all}>⤺ Call back {due.length === 1 ? 'it' : 'all'}</Button>}>
-      {due.slice(0, 3).map(p => <div key={p.id} className="small">#{p.id} {p.name} - {info[p.id].reason}</div>)}
+      {due.slice(0, 3).map(p => <div key={p.id} className="small">#{shortId(p.id)} {p.name} - {info[p.id].reason}</div>)}
       {due.length > 3 && <div className="small">…and {due.length - 3} more</div>}
       <div className="small faint" style={{ marginTop: 4 }}>If the automatic keeper is running, in-transit shipments revert on their own within a few minutes.</div>
     </Alert>

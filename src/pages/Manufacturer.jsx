@@ -13,6 +13,7 @@ import {
   CallBackBanner, CallBackButton, FilterChips, IncomingList, PACKAGING_LEVELS, ProductItem, ShipForm, SplitForm,
   canDelete, useDelete, useIncoming, useProductModals, useReclaimable,
 } from '../components/ProductList'
+import { PackagingTree } from '../components/PackagingTree'
 
 const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', pkg: 'Pallet',
   ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
@@ -67,14 +68,14 @@ export default function Manufacturer() {
     setBatchTaken(null)
     if (!batchClean) return
     const t = setTimeout(async () => {
-      try { const id = Number(await reader().pt.batchUsedBy(s.address, batchClean)); setBatchTaken(id || null) }
+      try { const id = await reader().pt.batchUsedBy(s.address, batchClean); setBatchTaken(id && id !== 0n ? String(id) : null) }
       catch { /* older contract without the check */ }
     }, 350)
     return () => clearTimeout(t)
   }, [batchClean, s.address, products.data])
 
   const errors = validateProduct(form)
-  if (!errors.batch && batchTaken) errors.batch = `You already used batch “${batchClean}” for product #${batchTaken}. Batch numbers must be unique.`
+  if (!errors.batch && batchTaken) errors.batch = `You already used this batch number. Batch numbers must be unique per manufacturer.`
   if (!form.ingredients.trim()) errors.ingredients = 'Ingredients are required.'
   if (!form.storageTemp.trim()) errors.storageTemp = 'Storage temperature is required.'
   if (!form.expiryDate) errors.expiryDate = 'Expiry date is required.'
@@ -105,10 +106,7 @@ export default function Manufacturer() {
     let pendingDEK = null
     let pendingCID = null
     try {
-      const ipfsPayload = {
-        name: f.name, batchNumber: f.batch, description: f.description,
-        quantity: f.qty.toString(), createdAt: new Date().toISOString(), manufacturer: s.address,
-      }
+      const ipfsPayload = { type: 'product' }
       if (form.ingredients.trim()) ipfsPayload.ingredients = form.ingredients.trim()
       if (form.storageTemp.trim()) ipfsPayload.storageTemp = form.storageTemp.trim()
       if (form.expiryDate) ipfsPayload.expiryDate = form.expiryDate
@@ -344,11 +342,16 @@ function ProductList({ products, shown, search, listLen, actionsFor, rc, mine, p
   return filtered.map(p => (
     <ProductItem key={p.id} p={p} actions={actionsFor(p)}
       warn={rc.data?.[p.id]?.ok ? rc.data[p.id].reason : null}
-      foot={p.status === 0 && mine(p) && (
-        <div className="foot-actions">
-          <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
-          {Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
-        </div>
-      )} />
+      foot={<>
+        {p.status === 0 && mine(p) && (
+          <div className="foot-actions">
+            <ShipForm product={p} partners={partners.data || []} partnerLabel="Distributor" onShipped={reloadAll} />
+            {Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+          </div>
+        )}
+        {(p.children?.length > 0 || (!p.parent && p.packagingLevel && p.packagingLevel !== 'Unit')) && (
+          <PackagingTree product={p} />
+        )}
+      </>} />
   ))
 }

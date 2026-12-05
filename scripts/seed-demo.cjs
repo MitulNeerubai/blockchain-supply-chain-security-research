@@ -126,7 +126,7 @@ async function main() {
     const cid = childLevel ? pkg(childLevel) : "";
     const rc = await (await pt(signer)['splitProduct(uint256,uint256,string)'](id, qty, cid)).wait();
     const log = rc.logs.find(l => l.topics[0] === splitTopic);
-    return Number(pt(signer).interface.parseLog(log).args.childId);
+    return pt(signer).interface.parseLog(log).args.childId;
   }
 
   // ── MF0 products ───────────────────────────────────────────────────────

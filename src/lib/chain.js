@@ -226,23 +226,24 @@ export async function loadProducts(ids) {
     const parents = await batchCall(part, id => pt.getParent(id).catch(() => 0n))
     rows.forEach((p, j) => { if (p.id !== 0n) out.push(normProduct(p, lasts[j], parents[j])) })
   }
-  return out.sort((a, b) => Number(b.id) - Number(a.id))
+  return out.sort((a, b) => { const d = BigInt(b.id) - BigInt(a.id); return d > 0n ? 1 : d < 0n ? -1 : 0 })
 }
 
 /** Public: every product on the chain (no wallet). */
 export async function loadAllProducts() {
-  const total = Number(await reader().pt.totalProducts())
-  return loadProducts(Array.from({ length: total }, (_, i) => i + 1))
+  const ids = await reader().pt.getAllProductIds()
+  if (!ids.length) return []
+  return loadProducts(ids.map(id => id.toString()))
 }
 
 export async function loadProduct(id) {
   const { pt } = reader()
-  const [p, h, parentId] = await Promise.all([
+  const [p, h, parentId, childIds] = await Promise.all([
     pt.getProduct(id), pt.getTransferHistory(id),
     pt.getParent(id).catch(() => 0n),
+    pt.getChildren(id).catch(() => []),
   ])
-  const splits = await pt.queryFilter(pt.filters.ProductSplit(id)).catch(() => [])
-  const children = splits.map(e => e.args.childId.toString())
+  const children = childIds.map(c => c.toString())
   const history = h.map(normRecord)
   return { ...normProduct(p, h[h.length - 1], parentId), history, children }
 }
@@ -254,8 +255,32 @@ export async function loadProductLineage(id) {
   while (cur !== 0n) { ids.push(cur); cur = await pt.getParent(cur).catch(() => 0n); if (ids.length > 50) break }
   return Promise.all(ids.map(async i => {
     const p = await pt.getProduct(i)
-    return { id: i.toString(), name: p.name, quantity: p.quantity.toString(), holder: p.currentHolder, status: Number(p.status) }
+    let packagingLevel = null
+    try { const o = JSON.parse(p.ipfsCID); if (o?.pkg) packagingLevel = o.pkg } catch {}
+    return { id: i.toString(), name: p.name, quantity: p.quantity.toString(), holder: p.currentHolder, status: Number(p.status), packagingLevel }
   }))
+}
+
+export async function loadChildren(id) {
+  const { pt } = reader()
+  const childIds = await pt.getChildren(id).catch(() => [])
+  if (!childIds.length) return []
+  return loadProducts(childIds.map(c => c.toString()))
+}
+
+export async function loadAuditWithLineage(id) {
+  const { pt } = reader()
+  let audit = await loadAudit(id)
+  if (audit.verified) return { audit, inheritedFrom: null }
+  let cur = BigInt(id)
+  let depth = 0
+  while (!audit.verified && depth < 20) {
+    cur = await pt.getParent(cur).catch(() => 0n)
+    if (cur === 0n) break
+    audit = await loadAudit(cur.toString())
+    depth++
+  }
+  return { audit, inheritedFrom: audit.verified && cur !== BigInt(id) ? cur.toString() : null }
 }
 
 export async function findParentPointer(product) {

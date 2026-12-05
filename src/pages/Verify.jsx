@@ -1,28 +1,27 @@
 import { useEffect, useState } from 'react'
-import { EXPLORER, CHAIN_NAME, loadAudit, loadProduct, loadProductLineage, reader } from '../lib/chain'
+import { EXPLORER, CHAIN_NAME, loadAuditWithLineage, loadProduct, loadProductLineage, reader } from '../lib/chain'
 import { go, useDirectory, useNetwork } from '../lib/app'
-import { KIND, errMsg, fmtDate } from '../lib/format'
+import { KIND, errMsg, fmtDate, shortId } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, CredPill, Entity, Loading, Pill } from '../components/ui'
 import { QRModal, StatusPill, Timeline, locationOf } from '../components/Products'
+import { ScanButton } from '../components/QRScanner'
 
 /** Public product page (#/product/<id>, #/verify, or a scanned QR) - no wallet needed. */
 export default function Verify({ productId }) {
   const d = useDirectory()
   const net = useNetwork()
   const [id, setId] = useState(productId || '')
-  const [state, setState] = useState({ loading: !!productId, err: '', product: null, audit: null, reclaim: null })
+  const [state, setState] = useState({ loading: !!productId, err: '', product: null, audit: null, inheritedFrom: null, reclaim: null })
   const [qr, setQr] = useState(false)
 
   async function run(n) {
     if (!/^\d+$/.test(n) || n === '0') { setState(s => ({ ...s, err: 'Enter a product number.' })); return }
-    setState({ loading: true, err: '', product: null, audit: null, reclaim: null })
+    setState({ loading: true, err: '', product: null, audit: null, inheritedFrom: null, reclaim: null })
     try {
-      const [product, audit, rc] = await Promise.all([loadProduct(n), loadAudit(n), reader().pt.reclaimable(n)])
-      let finalAudit = audit
-      if (!audit.verified && product.parent) finalAudit = await loadAudit(product.parent)
-      setState({ loading: false, err: '', product, audit: finalAudit, reclaim: { ok: rc[0], reason: rc[1] } })
+      const [product, auditResult, rc] = await Promise.all([loadProduct(n), loadAuditWithLineage(n), reader().pt.reclaimable(n)])
+      setState({ loading: false, err: '', product, audit: auditResult.audit, inheritedFrom: auditResult.inheritedFrom, reclaim: { ok: rc[0], reason: rc[1] } })
     } catch (e) {
-      setState({ loading: false, err: /not found/i.test(errMsg(e)) ? `No product #${n} exists on ${CHAIN_NAME}.` : errMsg(e), product: null, audit: null, reclaim: null })
+      setState({ loading: false, err: /not found/i.test(errMsg(e)) ? `No product #${shortId(n)} exists on ${CHAIN_NAME}.` : errMsg(e), product: null, audit: null, inheritedFrom: null, reclaim: null })
     }
   }
   useEffect(() => { setId(productId || ''); if (productId) run(productId) }, [productId])
@@ -51,6 +50,7 @@ export default function Verify({ productId }) {
           <div className="grow"><b>Verify a product</b><div className="muted small">Check its chain of custody on {CHAIN_NAME}. No wallet needed.</div></div>
           <input className="input" style={{ width: 160 }} inputMode="numeric" placeholder="Product #" value={id} onChange={e => setId(e.target.value)} />
           <Button type="submit" loading={state.loading}>Verify</Button>
+          <ScanButton size="sm" label="Scan" />
         </form>
       </Card>
 
@@ -73,10 +73,13 @@ export default function Verify({ productId }) {
                   ? 'This product moved Manufacturer → Distributor → Retailer, and every handoff was licensed at the time it happened.'
                   : a.failReason}
               </p>
+              {state.inheritedFrom && a.verified && (
+                <p className="muted small" style={{ marginTop: 6 }}>Verified via parent product <a href={`#/product/${state.inheritedFrom}`} className="link">#{shortId(state.inheritedFrom)}</a> (this is a split package).</p>
+              )}
               {a.verified && !a.currentlyValid && <div style={{ marginTop: 12, textAlign: 'left' }}><Alert type="warning" title="A licence has changed since delivery">{a.currentNote}.</Alert></div>}
             </div>
 
-            <Card title={p.name} subtitle={`Product #${p.id}`} actions={<><StatusPill status={p.status} />{p.status !== 3 && <Button variant="secondary" size="sm" onClick={() => setQr(true)}>QR</Button>}</>}>
+            <Card title={p.name} subtitle={`Product #${shortId(p.id)}`} actions={<><StatusPill status={p.status} />{p.status !== 3 && <Button variant="secondary" size="sm" onClick={() => setQr(true)}>QR</Button>}</>}>
               <div className="stack">
                 <div className="kv">
                   <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></div></div>
@@ -97,23 +100,25 @@ export default function Verify({ productId }) {
 
 
             {(p.parent || p.children?.length > 0) && (
-              <Card title="Packaging lineage" subtitle={p.parent ? `Split from product #${p.parent}` : `${p.children.length} split(s) from this product`}>
-                <div className="stack" style={{ gap: 8 }}>
-                  {lineage ? lineage.map((item, i) => (
-                    <div key={item.id} className="row" style={{ gap: 8, paddingLeft: i * 16 }}>
-                      <span style={{ opacity: 0.5 }}>{i === 0 ? '>' : '└'}</span>
-                      <a href={`#/product/${item.id}`} className="link"><b>#{item.id}</b> {item.name}</a>
+              <Card title="Packaging lineage" subtitle={p.packagingLevel ? `${p.packagingLevel} - split from product #${shortId(p.parent || 'root')}` : p.parent ? `Split from product #${shortId(p.parent)}` : `${p.children.length} package(s) created from this product`}>
+                <div className="pkg-tree">
+                  {lineage ? [...lineage].reverse().map((item, i) => (
+                    <div key={item.id} className="pkg-node" style={{ paddingLeft: i * 20 }}>
+                      <span className="pkg-connector">{i === 0 ? '' : '└'}</span>
+                      <span className={`pkg-level ${String(item.id) === p.id ? 'pkg-current' : ''}`}>
+                        {item.packagingLevel || 'Package'}
+                      </span>
+                      <a href={`#/product/${item.id}`} className="link"><b>#{shortId(item.id)}</b> {item.name}</a>
                       <span className="muted small">qty {item.quantity}</span>
-                      {String(item.id) === p.id && <Pill tone="blue">This product</Pill>}
+                      {String(item.id) === p.id && <Pill tone="blue">Current</Pill>}
                     </div>
                   )) : <span className="muted small">Loading lineage...</span>}
                   {p.children?.length > 0 && (
-                    <div style={{ marginTop: 8 }}>
-                      <div className="muted small" style={{ marginBottom: 4 }}>Child products split from this one:</div>
+                    <div style={{ marginTop: 4 }}>
                       {p.children.map(cid => (
-                        <div key={cid} className="row" style={{ gap: 8, paddingLeft: 16 }}>
-                          <span style={{ opacity: 0.5 }}>└</span>
-                          <a href={`#/product/${cid}`} className="link">Product #{cid}</a>
+                        <div key={cid} className="pkg-node" style={{ paddingLeft: (lineage?.length || 1) * 20 }}>
+                          <span className="pkg-connector">└</span>
+                          <a href={`#/product/${cid}`} className="link">#{shortId(cid)}</a>
                         </div>
                       ))}
                     </div>

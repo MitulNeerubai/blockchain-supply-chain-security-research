@@ -240,7 +240,7 @@ async function main() {
         const sr = await send("splitProduct", C("pt", dt)["splitProduct(uint256,uint256,string)"](id, Math.floor(prod.qty / 4), casePointer));
         const childEv = sr.logs.find(l => { try { return l.topics[0] === splitTopic; } catch { return false; } });
         if (childEv) {
-          const childId = Number(C("pt", dt).interface.parseLog(childEv).args.childId);
+          const childId = C("pt", dt).interface.parseLog(childEv).args.childId;
           await send("shipTo(DT->RT)", C("pt", dt).shipTo(childId, rt.address));
           await send("confirmReceipt(RT)", C("pt", rt).confirmReceipt(childId));
         }

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { fetchDecryptedJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK, findParentPointer } from '../lib/chain'
 import { useSession } from '../lib/app'
+import { shortId } from '../lib/format'
 import { Alert, Button, Modal } from './ui'
 
 /** Parse the on-chain ipfsCID pointer. Returns null if there is no IPFS record. */
@@ -63,7 +64,7 @@ export function RecordModal({ product, onClose }) {
   const isHybrid = activeRef?.v === 2
 
   return (
-    <Modal title={`IPFS record - ${product.name} #${product.id}`} onClose={onClose} width={520}>
+    <Modal title={`IPFS record - ${product.name} #${shortId(product.id)}`} onClose={onClose} width={520}>
       <div className="stack">
         {!activeRef ? (
           <Alert type="info">This product has no off-chain IPFS record.</Alert>

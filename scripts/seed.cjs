@@ -146,11 +146,11 @@ async function createEncryptedProduct(pt, ks, mfWallet, { name, batch, desc, qty
   if (cid) { ptrObj.cid = cid; ptrObj.iv = toB64(iv); ptrObj.sha = sha; ptrObj.v = 2; }
   const pointer = JSON.stringify(ptrObj);
 
-  const nextId = Number(await pt.totalProducts()) + 1;
   const tx = await pt.connect(mfWallet).createProduct(name, pointer, qty, desc, batch, ALL_PUBLIC);
-  await tx.wait();
-  const id = nextId;
-  console.log(`  Created #${id} "${name}" (${pkg}, qty ${qty})`);
+  const rc = await tx.wait();
+  const createdTopic = pt.interface.getEvent("ProductCreated").topicHash;
+  const id = pt.interface.parseLog(rc.logs.find(l => l.topics[0] === createdTopic)).args.id;
+  console.log(`  Created #${String(id).slice(0, 10)}... "${name}" (${pkg}, qty ${qty})`);
 
   if (cid) {
     await storeWrappedKey(ks, mfWallet, cid, dek);
@@ -337,11 +337,7 @@ async function main() {
   const created = [];
   for (const p of PRODUCTS) {
     const chain = chains[p.chain || 1];
-    const ipfsData = {
-      name: p.name, batchNumber: p.batch, description: p.desc,
-      quantity: String(p.qty), createdAt: new Date().toISOString(), manufacturer: chain.mf.address,
-      ...p.ipfs,
-    };
+    const ipfsData = { type: 'product', ...p.ipfs };
     const result = await createEncryptedProduct(pt, ks, chain.mf, {
       name: p.name, batch: p.batch, desc: p.desc, qty: p.qty, pkg: p.pkg, ipfsData,
     });
@@ -412,31 +408,33 @@ async function main() {
 
     if (p.stage === "split-box") {
       // Split Pallet (20) into 4 Boxes of 5
+      const splitTopic = pt.interface.getEvent("ProductSplit").topicHash;
       console.log("    Splitting into Boxes...");
       for (let i = 0; i < 4; i++) {
         const childPtr = JSON.stringify({ pkg: "Box" });
-        const childId = Number(await pt.totalProducts()) + 1;
-        await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 5, childPtr)).wait();
-        console.log(`      Split child #${childId} (Box, qty 5)`);
+        const sr = await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 5, childPtr)).wait();
+        const childId = pt.interface.parseLog(sr.logs.find(l => l.topics[0] === splitTopic)).args.childId;
+        console.log(`      Split child #${String(childId).slice(0, 10)}... (Box, qty 5)`);
       }
       continue;
     }
 
     if (p.stage === "split-sell") {
       // Split Box (10) into 5 Units of 2, sell 2 of them
+      const splitTopic = pt.interface.getEvent("ProductSplit").topicHash;
       console.log("    Splitting into Units and selling some...");
       const childIds = [];
       for (let i = 0; i < 5; i++) {
         const childPtr = JSON.stringify({ pkg: "Unit" });
-        const childId = Number(await pt.totalProducts()) + 1;
-        await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 2, childPtr)).wait();
+        const sr = await (await pt.connect(ch.rt)["splitProduct(uint256,uint256,string)"](p.id, 2, childPtr)).wait();
+        const childId = pt.interface.parseLog(sr.logs.find(l => l.topics[0] === splitTopic)).args.childId;
         childIds.push(childId);
-        console.log(`      Split child #${childId} (Unit, qty 2)`);
+        console.log(`      Split child #${String(childId).slice(0, 10)}... (Unit, qty 2)`);
       }
       // Sell first 2 split children
       for (let i = 0; i < 2; i++) {
         await (await pt.connect(ch.rt).markSold(childIds[i])).wait();
-        console.log(`      Sold #${childIds[i]}`);
+        console.log(`      Sold #${String(childIds[i]).slice(0, 10)}...`);
       }
       continue;
     }

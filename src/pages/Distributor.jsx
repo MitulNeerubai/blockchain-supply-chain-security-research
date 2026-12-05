@@ -12,6 +12,7 @@ import {
   CallBackBanner, CallBackButton, FilterChips, GroupBox, IncomingList, PairPill, ProductItem, ShipForm, SplitForm,
   groupBy, useIncoming, useProductModals, useReclaimable, useReturn,
 } from '../components/ProductList'
+import { PackagingTree } from '../components/PackagingTree'
 
 export default function Distributor() {
   const s = useSession()
@@ -69,12 +70,17 @@ export default function Distributor() {
         <CallBackButton p={p} info={rc.data?.[p.id]} onDone={reloadAll} />
         {p.status === 2 && !mine(p) && !rc.data?.[p.id]?.ok && <Button variant="danger" size="sm" disabled={!!busy} loading={busy === 'recall:' + p.id} onClick={() => recall(p)}>Force recall</Button>}
       </>}
-      foot={p.status === 0 && mine(p) && ok && (
-        <div className="foot-actions">
-          <ShipForm product={p} partners={partners.data || []} partnerLabel="Retailer" onShipped={reloadAll} />
-          {Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
-        </div>
-      )}
+      foot={<>
+        {p.status === 0 && mine(p) && ok && (
+          <div className="foot-actions">
+            <ShipForm product={p} partners={partners.data || []} partnerLabel="Retailer" onShipped={reloadAll} />
+            {Number(p.quantity) >= 1 && p.packagingLevel !== 'Unit' && <SplitForm product={p} onSplit={reloadAll} />}
+          </div>
+        )}
+        {(p.children?.length > 0 || (!p.parent && p.packagingLevel && p.packagingLevel !== 'Unit')) && (
+          <PackagingTree product={p} />
+        )}
+      </>}
     />
   )
 

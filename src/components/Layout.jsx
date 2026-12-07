@@ -7,7 +7,6 @@ const NAV = [
   ['home', '/', 'Home'],
   ['companies', '/companies', 'Companies'],
   ['guide', '/guide', 'How it works'],
-  ['verify', '/verify', 'Verify'],
 ]
 
 export function TopBar() {

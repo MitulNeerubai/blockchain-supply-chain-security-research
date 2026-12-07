@@ -18,11 +18,19 @@ export function ScanButton({ variant = 'secondary', size, label = 'Scan QR' }) {
 function ScanModal({ onClose }) {
   const boxRef = useRef(null)
   const scannerRef = useRef(null)
-  const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
   const mountedRef = useRef(true)
   const [err, setErr] = useState('')
   const [starting, setStarting] = useState(true)
+  const [cameraActive, setCameraActive] = useState(false)
+
+  function close() {
+    const s = scannerRef.current
+    if (s) {
+      try { s.stop().catch(() => {}) } catch {}
+      try { s.clear().catch(() => {}) } catch {}
+    }
+    onClose()
+  }
 
   useEffect(() => {
     mountedRef.current = true
@@ -37,10 +45,10 @@ function ScanModal({ onClose }) {
       scanner.stop().catch(() => {})
       const match = decodedText.match(/#\/product\/(\d+)/)
       if (match) {
-        onCloseRef.current()
+        onClose()
         go('/product/' + match[1])
       } else if (/^\d+$/.test(decodedText.trim())) {
-        onCloseRef.current()
+        onClose()
         go('/product/' + decodedText.trim())
       } else {
         if (mountedRef.current) setErr('QR code does not contain a product link. Expected a product URL or number.')
@@ -53,23 +61,35 @@ function ScanModal({ onClose }) {
       config,
       onDecode,
       () => {}
-    ).then(() => { if (mountedRef.current) setStarting(false) })
-    .catch(e => {
+    ).then(() => {
+      if (mountedRef.current) { setStarting(false); setCameraActive(true) }
+    }).catch(e => {
       if (!mountedRef.current) return
       setStarting(false)
+      setCameraActive(false)
       setErr(e?.message || 'Could not access camera. Check browser permissions.')
     })
 
-    return () => { mountedRef.current = false; scanner.stop().catch(() => {}); scanner.clear().catch(() => {}) }
+    return () => {
+      mountedRef.current = false
+      scanner.stop().catch(() => {})
+      scanner.clear().catch(() => {})
+    }
   }, [])
 
   return (
-    <Modal title="Scan product QR code" onClose={() => { scannerRef.current?.stop().catch(() => {}); onCloseRef.current() }} width={440}>
+    <Modal title="Scan product QR code" onClose={close} width={440}>
       <div className="stack center">
-        {starting && <p className="muted small">Starting camera...</p>}
-        <div ref={boxRef} style={{ width: '100%', minHeight: 280 }} />
-        {err && <p className="field-error">{err}</p>}
-        <p className="muted small">Point the camera at a product QR code. It will navigate to the product's verification page automatically.</p>
+        {starting && <p className="muted">Starting camera...</p>}
+        {!starting && !cameraActive && !err && <p className="muted">Camera not available.</p>}
+        <div ref={boxRef} style={{ width: '100%', minHeight: cameraActive ? 280 : 0 }} />
+        {err && (
+          <div style={{ padding: '24px 0' }}>
+            <p className="field-error" style={{ marginBottom: 12 }}>{err}</p>
+            <Button variant="secondary" size="sm" onClick={close}>Close</Button>
+          </div>
+        )}
+        {cameraActive && <p className="muted small">Point the camera at a product QR code. It will navigate to the product's verification page automatically.</p>}
       </div>
     </Modal>
   )

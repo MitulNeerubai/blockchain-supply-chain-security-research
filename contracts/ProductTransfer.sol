@@ -2,7 +2,6 @@
 pragma solidity ^0.8.24;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
-import "@openzeppelin/contracts/utils/Strings.sol";
 import "./CredentialRegistry.sol";
 import "./DIDRegistry.sol";
 import "./AuditLog.sol";
@@ -87,7 +86,7 @@ contract ProductTransfer is ERC721 {
         require(_batchUsedBy[msg.sender][bk] == 0, "ProductTransfer: you already used this batch number");
 
         uint256 serial = ++_mfSerial[msg.sender];
-        id = packagingHash(msg.sender, serial);
+        id = _hashId(msg.sender, serial);
         require(_products[id].id == 0, "ProductTransfer: hash collision");
         _batchUsedBy[msg.sender][bk] = id;
         _products[id] = Custody.Product({
@@ -253,7 +252,7 @@ contract ProductTransfer is ERC721 {
         p.quantity -= qty;
 
         uint256 childSerial = _childrenOf[productId].length + 1;
-        childId = packagingHash(productId, childSerial);
+        childId = _hashId(productId, childSerial);
         require(_products[childId].id == 0, "ProductTransfer: hash collision");
         _products[childId] = Custody.Product({
             id: childId,
@@ -339,16 +338,11 @@ contract ProductTransfer is ERC721 {
     /// @notice All child tokens created by splitting this product.
     function getChildren(uint256 productId) external view returns (uint256[] memory) { return _childrenOf[productId]; }
 
-    /// @notice Hash-chain ID generation (Paper 6, Algorithm 1).
-    ///         Top-level: packagingHash(manufacturerAddress, serial).
-    ///         Split child: packagingHash(parentId, childSerial).
-    ///         Produces a deterministic, collision-resistant uint256 ID that
-    ///         cryptographically links children to their parent.
-    function packagingHash(address company, uint256 serial) public pure returns (uint256) {
+    function _hashId(address company, uint256 serial) internal pure returns (uint256) {
         return uint256(keccak256(abi.encodePacked(company, serial)));
     }
 
-    function packagingHash(uint256 parentId, uint256 serial) public pure returns (uint256) {
+    function _hashId(uint256 parentId, uint256 serial) internal pure returns (uint256) {
         return uint256(keccak256(abi.encodePacked(parentId, serial)));
     }
 
@@ -384,8 +378,8 @@ contract ProductTransfer is ERC721 {
         if (!_heldIndexed[who][id]) { _heldIndexed[who][id] = true; _holderProducts[who].push(id); }
     }
 
-    function _log(string memory action, uint256 id) internal {
-        auditLog.logAction(msg.sender, action, Strings.toString(id));
+    function _log(string memory action, uint256) internal {
+        auditLog.logAction(msg.sender, action, "");
     }
 
     /// Products move only through this contract's functions - block direct ERC-721 transfers.

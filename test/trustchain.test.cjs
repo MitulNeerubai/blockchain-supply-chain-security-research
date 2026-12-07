@@ -824,11 +824,11 @@ describe("v8 - hash-chain IDs, getChildren, getAllProductIds", () => {
     expect(a).to.be.greaterThan(0n);
   });
 
-  it("packagingHash matches keccak256(abi.encodePacked(company, serial))", async () => {
+  it("first product ID matches keccak256(abi.encodePacked(manufacturer, 1))", async () => {
     const { pt, mf } = await fullChain();
+    const id = await createProduct(pt, mf, "HashTest", "HT-001");
     const expected = BigInt(ethers.solidityPackedKeccak256(["address", "uint256"], [mf.address, 1]));
-    const actual = await pt["packagingHash(address,uint256)"](mf.address, 1);
-    expect(actual).to.equal(expected);
+    expect(id).to.equal(expected);
   });
 
   it("split child ID = hash(parentId, childSerial)", async () => {

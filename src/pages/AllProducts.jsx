@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { loadAllProducts } from '../lib/chain'
+import { loadAllProducts, loadProduct, loadAuditWithLineage } from '../lib/chain'
 import { go, useDirectory, useLoad } from '../lib/app'
-import { STATUS, fmtDate, shortId } from '../lib/format'
+import { STATUS, errMsg, fmtDate, shortId } from '../lib/format'
 import { Alert, Button, Card, CompanyLink, Empty, Loading } from '../components/ui'
 import { StatusPill, locationOf } from '../components/Products'
 import { FilterChips } from '../components/ProductList'
+import { ScanButton } from '../components/QRScanner'
 
 export const useAllProducts = () => useLoad(loadAllProducts, [])
 
@@ -24,7 +25,7 @@ export function ProductTable({ rows }) {
                 <div className="faint small">
                   Batch {p.batchNumber || '-'} · Qty {p.quantity}
                 </div>
-                {p.last?.note && p.last.note !== 'Cancelled by sender' && <div className="small note-inline">“{p.last.note}”</div>}
+                {p.last?.note && p.last.note !== 'Cancelled by sender' && <div className="small note-inline">"{p.last.note}"</div>}
               </td>
               <td onClick={e => e.stopPropagation()}><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></td>
               <td className="small">{locationOf(p, null, d.name)}</td>
@@ -42,50 +43,107 @@ export default function AllProducts() {
   const d = useDirectory()
   const all = useAllProducts()
   const [q, setQ] = useState('')
-  const [status, setStatus] = useState('all')
-  const [mf, setMf] = useState('')
+  const [searched, setSearched] = useState(false)
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
 
   const list = useMemo(() => all.data || [], [all.data])
-  const count = st => list.filter(p => p.status === st).length
-  const shown = useMemo(() => {
+
+  const matches = useMemo(() => {
     const term = q.trim().toLowerCase()
+    if (!term) return []
     return list.filter(p =>
-      (status === 'all' || p.status === Number(status)) &&
-      (!mf || p.manufacturer.toLowerCase() === mf) &&
-      (!term || p.id === term.replace('#', '') || p.name.toLowerCase().includes(term) || (p.batchNumber || '').toLowerCase().includes(term) ||
-        d.name(p.manufacturer).toLowerCase().includes(term) || d.name(p.holder).toLowerCase().includes(term)))
-  }, [list, q, status, mf, d])
+      p.id === term.replace('#', '') ||
+      p.name.toLowerCase().includes(term) ||
+      (p.batchNumber || '').toLowerCase().includes(term) ||
+      d.name(p.manufacturer).toLowerCase().includes(term))
+  }, [list, q, d])
 
-  const manufacturers = [...new Set(list.map(p => p.manufacturer.toLowerCase()))]
+  async function search(e) {
+    e.preventDefault()
+    const term = q.trim().replace(/^#/, '')
+    if (!term) return
+    setSearched(true)
+    setErr('')
+    setResult(null)
+
+    if (/^\d+$/.test(term) && term !== '0') {
+      setLoading(true)
+      try {
+        const [product, auditResult] = await Promise.all([loadProduct(term), loadAuditWithLineage(term)])
+        setResult({ product, audit: auditResult.audit, inheritedFrom: auditResult.inheritedFrom })
+        setLoading(false)
+      } catch (e2) {
+        setLoading(false)
+        if (/not found/i.test(errMsg(e2))) {
+          setErr('')
+        } else {
+          setErr(errMsg(e2))
+        }
+      }
+    }
+  }
+
+  const showResults = searched && q.trim()
+
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">All products</h1>
-          <p className="page-sub">Every product ever created on the chain, where it is right now and its status. Public - no wallet needed. Click a row for its full history and verification.</p>
-        </div>
-        <Button variant="ghost" onClick={all.reload}>↻ Refresh</Button>
-      </div>
+    <div className="page home">
+      <section className={`products-search-hero${showResults ? ' compact' : ''}`}>
+        {!showResults && <h1 className="hero-title">Find a product</h1>}
+        {!showResults && <p className="hero-sub">Search by product name, batch number, ID, or manufacturer. No account needed.</p>}
 
-      <Card bodyClass="tight">
-        <div className="card-body stack" style={{ gap: 12 }}>
-          <div className="row">
-            <input className="input grow" style={{ maxWidth: 360 }} placeholder="Search name, batch, product # or company…" value={q} onChange={e => setQ(e.target.value)} />
-            <select className="select" style={{ maxWidth: 260 }} value={mf} onChange={e => setMf(e.target.value)}>
-              <option value="">All manufacturers</option>
-              {manufacturers.map(a => <option key={a} value={a}>{d.name(a)}</option>)}
-            </select>
-          </div>
-          <FilterChips value={status} onChange={setStatus} options={[
-            ['all', 'All', list.length], ...STATUS.map((label, i) => [String(i), label, count(i)]),
-          ]} />
+        <form className="home-verify" onSubmit={search} noValidate>
+          <input className="input home-input" autoFocus aria-label="Search products"
+            placeholder="Search product name, batch, or ID..."
+            value={q} onChange={e => { setQ(e.target.value); if (!e.target.value.trim()) { setSearched(false); setResult(null); setErr('') } }} />
+          <Button type="submit" size={showResults ? 'md' : 'lg'} loading={loading}>Search</Button>
+          <ScanButton size={showResults ? 'md' : 'lg'} label="Scan" />
+        </form>
+        {!showResults && <p className="faint small home-note">Or scan a QR code on the product packaging to verify it instantly.</p>}
+      </section>
+
+      {showResults && (
+        <div className="stack" style={{ width: '100%', maxWidth: 720, marginTop: 16 }}>
+          {loading && <div className="card"><Loading>Searching the blockchain...</Loading></div>}
+          {err && <Alert type="error">{err}</Alert>}
+
+          {result && (
+            <div className={`card verdict ${result.audit.verified ? 'ok' : 'warn'}`} style={{ cursor: 'pointer' }} onClick={() => go('/product/' + result.product.id)}>
+              <div className="verdict-icon">{result.audit.verified ? '✓' : '?'}</div>
+              <div className="verdict-title">{result.product.name}</div>
+              <p className="muted" style={{ marginTop: 4 }}>
+                {result.audit.verified ? 'Verified - chain of custody confirmed' : 'Could not fully verify'}
+                {' · '}Product #{shortId(result.product.id)}
+              </p>
+              <p className="small muted" style={{ marginTop: 2 }}>Click to view full details</p>
+            </div>
+          )}
+
+          {matches.length > 0 && (
+            <Card title={`${matches.length} product${matches.length > 1 ? 's' : ''} found`}>
+              <div className="stack" style={{ gap: 0 }}>
+                {matches.slice(0, 20).map(p => (
+                  <a key={p.id} href={`#/product/${p.id}`} className="search-result-row">
+                    <div className="search-result-name">
+                      <span className="strong">{p.name}</span>
+                      <StatusPill status={p.status} />
+                    </div>
+                    <div className="search-result-meta">
+                      #{shortId(p.id)} · {d.name(p.manufacturer)} · Batch {p.batchNumber || '-'} · Qty {p.quantity}
+                    </div>
+                  </a>
+                ))}
+                {matches.length > 20 && <p className="muted small" style={{ padding: '10px 16px' }}>{matches.length - 20} more results - refine your search.</p>}
+              </div>
+            </Card>
+          )}
+
+          {!loading && !err && !result && matches.length === 0 && (
+            <Empty icon="🔍" title="No products found">Try a different name, batch number, or product ID.</Empty>
+          )}
         </div>
-        {all.loading ? <Loading>Reading every product from the blockchain…</Loading>
-          : all.error ? <div className="card-body"><Alert type="error">{all.error}</Alert></div>
-          : !shown.length ? <Empty icon="📦" title={list.length ? 'No products match' : 'No products yet'}>{list.length ? 'Try a different search or filter.' : 'Products appear here as soon as a licensed manufacturer creates one.'}</Empty>
-          : <ProductTable rows={shown} />}
-      </Card>
-      <p className="footer-note">{shown.length} of {list.length} products shown</p>
+      )}
     </div>
   )
 }

@@ -41,7 +41,7 @@ function Router() {
   const r = useRoute()
   switch (r.page) {
     case 'app': return import.meta.env.DEV && /^0x[0-9a-fA-F]{40}$/.test(r.arg) ? <DevPreview address={r.arg} /> : <Dashboard />
-    case 'products': return <AllProducts />
+    case 'products': return <Home />
     case 'product':
     case 'verify': return <Verify productId={r.arg} />
     case 'companies': return <Companies />

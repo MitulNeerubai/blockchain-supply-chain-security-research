@@ -144,7 +144,7 @@ export default function Verify({ productId }) {
           </>
         )}
         <p className="footer-note">
-          Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> · <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer ↗</a></>} · <a href="#/products">All products</a>
+          Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> · <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer ↗</a></>}
         </p>
       </div>
       {qr && p && <QRModal product={p} onClose={() => setQr(false)} />}

@@ -22,8 +22,8 @@ export default function Home() {
   }
 
   const stats = [
-    ['Products tracked', products.data ? list.filter(p => p.status !== 3).length : '…', '/products'],
-    ['Reached stores', products.data ? list.filter(p => p.status === 2 || p.status === 4).length : '…', '/products'],
+    ['Products tracked', products.data ? list.filter(p => p.status !== 3).length : '…', '/verify'],
+    ['Reached stores', products.data ? list.filter(p => p.status === 2 || p.status === 4).length : '…', '/verify'],
     ['Licensed companies', d.loading || !net.ready ? '…' : companies.filter(c => net.statusOf(c.address).state === 'active').length, '/companies'],
   ]
 
@@ -53,7 +53,6 @@ export default function Home() {
       </div>
 
       <p className="home-links">
-        <a href="#/products">Browse products</a><span>·</span>
         <a href="#/companies">Companies</a><span>·</span>
         <a href="#/guide">How it works</a>
       </p>

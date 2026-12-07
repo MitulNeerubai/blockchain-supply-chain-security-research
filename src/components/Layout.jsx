@@ -5,7 +5,6 @@ import { CopyButton, RoleBadge } from './ui'
 
 const NAV = [
   ['home', '/', 'Home'],
-  ['products', '/products', 'Products'],
   ['companies', '/companies', 'Companies'],
   ['guide', '/guide', 'How it works'],
   ['verify', '/verify', 'Verify'],

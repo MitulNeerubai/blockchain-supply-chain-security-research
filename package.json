@@ -21,6 +21,7 @@
     "benchmark:besu": "hardhat run scripts/benchmark.cjs --network besu"
   },
   "dependencies": {
+    "@openzeppelin/merkle-tree": "^1.0.8",
     "ethers": "^6.17.0",
     "html5-qrcode": "^2.3.8",
     "nodemailer": "^6.9.16",

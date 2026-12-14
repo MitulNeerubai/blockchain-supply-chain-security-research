@@ -16,7 +16,7 @@ const besuAccounts = [
 export default {
   solidity: {
     version: "0.8.24",
-    settings: { optimizer: { enabled: true, runs: 1 }, evmVersion: "london" },
+    settings: { optimizer: { enabled: true, runs: 1 }, evmVersion: "london", viaIR: true },
   },
   networks: {
     hardhat: { chainId: 1337 },

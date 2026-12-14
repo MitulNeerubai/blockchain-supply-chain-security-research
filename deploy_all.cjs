@@ -47,10 +47,11 @@ async function main() {
   const cred  = await deploy("CredentialRegistry", trust.addr, did.addr, audit.addr);
   const pt    = await deploy("ProductTransfer", cred.addr, did.addr, audit.addr);
   const ta    = await deploy("TraceabilityAudit", pt.addr, cred.addr, did.addr);
+  const ptv2  = await deploy("ProductTransferV2", cred.addr, did.addr, audit.addr);
   const ks    = await deploy("KeyStore");
 
   console.log("\nRegistering contracts in AuditLog…");
-  for (const [x, label] of [[did, "DIDRegistry"], [cred, "CredentialRegistry"], [pt, "ProductTransfer"]]) {
+  for (const [x, label] of [[did, "DIDRegistry"], [cred, "CredentialRegistry"], [pt, "ProductTransfer"], [ptv2, "ProductTransferV2"]]) {
     await (await audit.c.registerContract(x.addr, label)).wait();
   }
 
@@ -71,6 +72,7 @@ async function main() {
       cred:   { name: "CredentialRegistry", address: cred.addr,  abi: abi("CredentialRegistry") },
       pt:     { name: "ProductTransfer",    address: pt.addr,    abi: abi("ProductTransfer") },
       ta:     { name: "TraceabilityAudit",  address: ta.addr,    abi: abi("TraceabilityAudit") },
+      ptv2:   { name: "ProductTransferV2", address: ptv2.addr,  abi: abi("ProductTransferV2") },
       ks:     { name: "KeyStore",           address: ks.addr,    abi: abi("KeyStore") },
     },
   };

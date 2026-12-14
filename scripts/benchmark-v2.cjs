@@ -122,7 +122,7 @@ async function main() {
     const caseIds = tp.cases.map(c => c.id);
     const mp = getMultiProof(tp, caseIds);
     const txB = await ptv2.connect(dt).batchTransfer(
-      tp.palletId, mp.itemIds, mp.levels, mp.parentIds, mp.proof, mp.proofFlags, rt.address
+      tp.palletId, mp.items, mp.proof, mp.proofFlags, rt.address
     );
     v2TransferGas += (await txB.wait()).gasUsed;
 

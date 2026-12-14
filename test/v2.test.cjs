@@ -178,14 +178,9 @@ describe("ProductTransferV2 - batchCommitPallets", () => {
     const p2 = makePallet(f.mfSecret, 2);
     const p3 = makePallet(f.mfSecret, 3);
 
+    const toInput = p => ({ palletId: p.palletId, merkleRoot: p.merkleRoot, numCases: p.numCases, numBoxes: p.numBoxes, numUnits: p.numUnits, productName: p.productName, batchNumber: p.batchNumber });
     const tx = await f.ptv2.connect(f.mf).batchCommitPallets(
-      [p1.palletId, p2.palletId, p3.palletId],
-      [p1.merkleRoot, p2.merkleRoot, p3.merkleRoot],
-      [p1.numCases, p2.numCases, p3.numCases],
-      [p1.numBoxes, p2.numBoxes, p3.numBoxes],
-      [p1.numUnits, p2.numUnits, p3.numUnits],
-      [p1.productName, p2.productName, p3.productName],
-      [p1.batchNumber, p2.batchNumber, p3.batchNumber]
+      [toInput(p1), toInput(p2), toInput(p3)]
     );
     await expect(tx).to.emit(f.ptv2, "PalletsBatchCommitted").withArgs(f.mf.address, 3n);
     expect(await f.ptv2.totalPallets()).to.equal(3n);
@@ -195,14 +190,10 @@ describe("ProductTransferV2 - batchCommitPallets", () => {
     }
   });
 
-  it("rejects mismatched arrays and empty batch", async () => {
+  it("rejects empty batch", async () => {
     const f = await fullChainV2();
-    await expect(f.ptv2.connect(f.mf).batchCommitPallets([], [], [], [], [], [], []))
+    await expect(f.ptv2.connect(f.mf).batchCommitPallets([]))
       .to.be.revertedWith("V2: empty batch");
-    const p = makePallet(f.mfSecret);
-    await expect(f.ptv2.connect(f.mf).batchCommitPallets(
-      [p.palletId], [p.merkleRoot], [p.numCases], [p.numBoxes], [], [p.productName], [p.batchNumber]
-    )).to.be.revertedWith("V2: array length mismatch");
   });
 });
 
@@ -391,8 +382,7 @@ describe("ProductTransferV2 - batchTransfer (multiProofVerify)", () => {
     const mp = getMultiProof(pallet, caseIds);
 
     const tx = await f.ptv2.connect(f.dt).batchTransfer(
-      pallet.palletId, mp.itemIds, mp.levels, mp.parentIds,
-      mp.proof, mp.proofFlags, f.rt.address
+      pallet.palletId, mp.items, mp.proof, mp.proofFlags, f.rt.address
     );
     await expect(tx).to.emit(f.ptv2, "ItemBatchTransferred")
       .withArgs(pallet.palletId, f.dt.address, f.rt.address, 3n);
@@ -416,8 +406,7 @@ describe("ProductTransferV2 - batchTransfer (multiProofVerify)", () => {
     const mp = getMultiProof(pallet, caseIds);
 
     await expect(f.ptv2.connect(f.dt).batchTransfer(
-      pallet.palletId, mp.itemIds, mp.levels, mp.parentIds,
-      [ethers.id("fake")], mp.proofFlags, f.rt.address
+      pallet.palletId, mp.items, [ethers.id("fake")], mp.proofFlags, f.rt.address
     )).to.be.reverted;
   });
 });
@@ -603,8 +592,7 @@ describe("ProductTransferV2 - full supply chain flow", () => {
     const caseIds = pallet.cases.map(c => c.id);
     const mp = getMultiProof(pallet, caseIds);
     await f.ptv2.connect(f.dt).batchTransfer(
-      pallet.palletId, mp.itemIds, mp.levels, mp.parentIds,
-      mp.proof, mp.proofFlags, f.rt.address
+      pallet.palletId, mp.items, mp.proof, mp.proofFlags, f.rt.address
     );
 
     // RT marks units as sold
@@ -696,8 +684,7 @@ describe("ProductTransferV2 - gas benchmarks", () => {
     const caseIds = pallet.cases.map(c => c.id);
     const mp = getMultiProof(pallet, caseIds);
     const tx = await f.ptv2.connect(f.dt).batchTransfer(
-      pallet.palletId, mp.itemIds, mp.levels, mp.parentIds,
-      mp.proof, mp.proofFlags, f.rt.address
+      pallet.palletId, mp.items, mp.proof, mp.proofFlags, f.rt.address
     );
     const rc = await tx.wait();
     console.log(`    batchTransfer (3 cases) gas: ${rc.gasUsed}`);

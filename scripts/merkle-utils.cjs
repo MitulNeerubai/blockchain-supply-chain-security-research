@@ -166,6 +166,12 @@ function getMultiProof(pallet, itemIds) {
   const orderedIds = orderedLeaves.map(l => l[1]);
   const parentIds = orderedLeaves.map(l => l[2]);
 
+  const items = orderedIds.map((id, i) => ({
+    itemId: id,
+    level: levels[i],
+    parentId: parentIds[i],
+  }));
+
   return {
     proof: mp.proof,
     proofFlags: mp.proofFlags,
@@ -173,6 +179,7 @@ function getMultiProof(pallet, itemIds) {
     itemIds: orderedIds,
     levels,
     parentIds,
+    items,
   };
 }
 

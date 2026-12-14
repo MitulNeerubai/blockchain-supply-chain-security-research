@@ -20,6 +20,22 @@ contract ProductTransferV2 {
     uint8 public constant LEVEL_BOX    = 2;
     uint8 public constant LEVEL_UNIT   = 3;
 
+    struct PalletInput {
+        bytes32 palletId;
+        bytes32 merkleRoot;
+        uint32  numCases;
+        uint32  numBoxes;
+        uint32  numUnits;
+        string  productName;
+        string  batchNumber;
+    }
+
+    struct TransferItem {
+        bytes32 itemId;
+        uint8   level;
+        bytes32 parentId;
+    }
+
     struct PalletCommitment {
         bytes32 palletId;
         bytes32 merkleRoot;
@@ -89,51 +105,37 @@ contract ProductTransferV2 {
         require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2: only Manufacturers");
         require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
         require(bytes(productName).length > 0, "V2: empty product name");
-        _commitOne(palletId, merkleRoot, numCases, numBoxes, numUnits, productName, batchNumber);
+        require(_pallets[palletId].manufacturer == address(0), "V2: pallet already committed");
+        require(merkleRoot != bytes32(0), "V2: empty root");
+        require(numUnits > 0, "V2: no units");
+
+        _storePallet(palletId, merkleRoot, numCases, numBoxes, numUnits, productName, batchNumber);
         auditLog.logAction(msg.sender, "PALLET_COMMITTED", "");
     }
 
-    function batchCommitPallets(
-        bytes32[] calldata palletIds,
-        bytes32[] calldata merkleRoots,
-        uint32[]  calldata numCasesArr,
-        uint32[]  calldata numBoxesArr,
-        uint32[]  calldata numUnitsArr,
-        string[]  calldata productNames,
-        string[]  calldata batchNumbers
-    ) external {
-        uint256 n = palletIds.length;
+    function batchCommitPallets(PalletInput[] calldata pallets) external {
+        uint256 n = pallets.length;
         require(n > 0, "V2: empty batch");
-        require(
-            n == merkleRoots.length && n == numCasesArr.length &&
-            n == numBoxesArr.length && n == numUnitsArr.length &&
-            n == productNames.length && n == batchNumbers.length,
-            "V2: array length mismatch"
-        );
         require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2: only Manufacturers");
         require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
 
         for (uint256 i = 0; i < n; i++) {
-            _commitOne(palletIds[i], merkleRoots[i], numCasesArr[i], numBoxesArr[i], numUnitsArr[i], productNames[i], batchNumbers[i]);
+            PalletInput calldata p = pallets[i];
+            require(_pallets[p.palletId].manufacturer == address(0), "V2: pallet already committed");
+            require(p.merkleRoot != bytes32(0), "V2: empty root");
+            require(p.numUnits > 0, "V2: no units");
+            _storePallet(p.palletId, p.merkleRoot, p.numCases, p.numBoxes, p.numUnits, p.productName, p.batchNumber);
         }
 
         auditLog.logAction(msg.sender, "PALLETS_BATCH_COMMITTED", "");
         emit PalletsBatchCommitted(msg.sender, n);
     }
 
-    function _commitOne(
-        bytes32 palletId,
-        bytes32 merkleRoot,
-        uint32  numCases,
-        uint32  numBoxes,
-        uint32  numUnits,
-        string calldata productName,
-        string calldata batchNumber
+    function _storePallet(
+        bytes32 palletId, bytes32 merkleRoot,
+        uint32 numCases, uint32 numBoxes, uint32 numUnits,
+        string calldata productName, string calldata batchNumber
     ) private {
-        require(_pallets[palletId].manufacturer == address(0), "V2: pallet already committed");
-        require(merkleRoot != bytes32(0), "V2: empty root");
-        require(numUnits > 0, "V2: no units");
-
         _pallets[palletId] = PalletCommitment({
             palletId:    palletId,
             merkleRoot:  merkleRoot,
@@ -185,20 +187,15 @@ contract ProductTransferV2 {
         emit ItemTransferred(palletId, itemId, msg.sender, to, level);
     }
 
-    /// @notice Batch transfer using multiProofVerify (professor: "several
-    ///         cases in one transaction").
     function batchTransfer(
-        bytes32   palletId,
-        bytes32[] calldata itemIds,
-        uint8[]   calldata levels,
-        bytes32[] calldata parentIds,
-        bytes32[] calldata proof,
-        bool[]    calldata proofFlags,
-        address   to
+        bytes32              palletId,
+        TransferItem[] calldata items,
+        bytes32[]      calldata proof,
+        bool[]         calldata proofFlags,
+        address              to
     ) external {
-        uint256 n = itemIds.length;
+        uint256 n = items.length;
         require(n > 0, "V2: empty batch");
-        require(n == levels.length && n == parentIds.length, "V2: array mismatch");
 
         PalletCommitment storage p = _pallets[palletId];
         require(p.manufacturer != address(0), "V2: pallet not found");
@@ -206,7 +203,7 @@ contract ProductTransferV2 {
 
         bytes32[] memory leaves = new bytes32[](n);
         for (uint256 i = 0; i < n; i++) {
-            leaves[i] = _leafHash(levels[i], itemIds[i], parentIds[i]);
+            leaves[i] = _leafHash(items[i].level, items[i].itemId, items[i].parentId);
         }
         require(
             MerkleProof.multiProofVerifyCalldata(proof, proofFlags, p.merkleRoot, leaves),
@@ -216,10 +213,10 @@ contract ProductTransferV2 {
         _checkTransferCredentials(p.manufacturer, to);
 
         for (uint256 i = 0; i < n; i++) {
-            _checkOwnership(p, itemIds[i], parentIds[i], levels[i]);
-            _owners[itemIds[i]] = to;
-            _itemPallet[itemIds[i]] = palletId;
-            emit ItemTransferred(palletId, itemIds[i], msg.sender, to, levels[i]);
+            _checkOwnership(p, items[i].itemId, items[i].parentId, items[i].level);
+            _owners[items[i].itemId] = to;
+            _itemPallet[items[i].itemId] = palletId;
+            emit ItemTransferred(palletId, items[i].itemId, msg.sender, to, items[i].level);
         }
 
         auditLog.logAction(msg.sender, "BATCH_TRANSFERRED", "");

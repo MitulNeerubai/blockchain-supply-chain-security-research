@@ -4,7 +4,7 @@ import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { KIND, errMsg, sameAddr } from '../lib/format'
 import { Alert, Button, Card, Empty, Entity, Field, Loading, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
-import { LicenceApply, LicenceBanner, useStanding } from '../components/Licences'
+import { LicenceApply, LicenceBanner, LicenceStrip, useStanding } from '../components/Licences'
 import { AuditVerdict, ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
@@ -51,8 +51,7 @@ export default function Retailer() {
   return (
     <DashFrame facts={facts} onGo={setTab}>
       <PageHead session={s} title={s.company} />
-      <div style={{ marginBottom: 20 }}><LicenceBanner standing={standing} /></div>
-      <div style={{ marginBottom: 20 }}><LicenceApply /></div>
+      <LicenceStrip standing={standing} />
 
       <div className="grid grid-stats" style={{ marginBottom: 20 }}>
         <Stat label="Incoming" value={incoming.data?.length ?? '…'} hint="awaiting your confirmation" />
@@ -66,8 +65,9 @@ export default function Retailer() {
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
         { id: 'inventory', label: 'In store', icon: '🏪', count: inStore.length },
         { id: 'sold', label: 'Sold', icon: '✓', count: soldList.length },
-        { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'v2sell', label: 'Merkle Sell', icon: '🔐' },
+        { id: 'licences', label: 'Licences', icon: '🪪' },
+        { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -108,6 +108,12 @@ export default function Retailer() {
       )}
 
       {tab === 'v2sell' && <V2SellPanel />}
+      {tab === 'licences' && (
+        <div className="stack">
+          <LicenceBanner standing={standing} />
+          <LicenceApply />
+        </div>
+      )}
       {tab === 'lookup' && <ProductLookup />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
       {modals}

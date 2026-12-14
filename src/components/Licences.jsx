@@ -92,6 +92,44 @@ export function LicenceBanner({ standing }) {
   )
 }
 
+/** Compact one-line licence strip for the top of each dashboard. */
+export function LicenceStrip({ standing }) {
+  const s = useSession()
+  const d = useDirectory()
+  if (standing.loading) return null
+  const st = standing.data
+
+  if (st.kind === 'lg') {
+    return (
+      <div className="licence-strip" style={{ marginBottom: 16 }}>
+        <span className={`licence-dot ${st.ok ? 'green' : 'red'}`} />
+        <span>{st.ok ? 'Licensed by Root Governance Authority' : 'Licence revoked'}</span>
+      </div>
+    )
+  }
+
+  const lics = st.lics || []
+  const live = lics.filter(l => l.status === 'active')
+  if (!lics.length) {
+    return (
+      <div className="licence-strip" style={{ marginBottom: 16 }}>
+        <span className="licence-dot amber" />
+        <span>No licence yet - apply in the Licences tab</span>
+      </div>
+    )
+  }
+  return (
+    <div className="licence-strip" style={{ marginBottom: 16 }}>
+      <span className={`licence-dot ${live.length ? 'green' : 'red'}`} />
+      <span>
+        {live.length
+          ? live.map(l => `Licensed by ${d.name(l.issuer)}`).join(', ')
+          : `Licence ${lics[0].status} - check the Licences tab`}
+      </span>
+    </div>
+  )
+}
+
 /** Licensees of the signed-in wallet that are currently active (for "ship to" dropdowns). */
 export function useActiveLicensees() {
   const s = useSession()

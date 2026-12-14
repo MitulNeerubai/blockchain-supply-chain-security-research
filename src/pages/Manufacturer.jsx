@@ -5,7 +5,7 @@ import { useLoad, useSession, useTx } from '../lib/app'
 import { ALL_PUBLIC, KIND, PRODUCT_LIMITS, sameAddr, validateProduct } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
-import { LicenceApply, LicenceBanner, LicencePanel, useActiveLicensees, useStanding } from '../components/Licences'
+import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
@@ -173,8 +173,7 @@ export default function Manufacturer() {
   return (
     <DashFrame facts={facts} onGo={setTab}>
       <PageHead session={s} title={s.company} />
-      <div style={{ marginBottom: 20 }}><LicenceBanner standing={standing} /></div>
-      <div style={{ marginBottom: 20 }}><LicenceApply /></div>
+      <LicenceStrip standing={standing} />
 
       <div className="grid grid-stats" style={{ marginBottom: 20 }}>
         <Stat label="In stock" value={groups.stock.length} />
@@ -189,8 +188,9 @@ export default function Manufacturer() {
         { id: 'products', label: 'Products', icon: '📦', count: groups.all.length },
         { id: 'returns', label: 'Returns', icon: '↩', count: incoming.data?.length },
         { id: 'partners', label: 'Distributors', icon: '🚚', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'v2pallets', label: 'Merkle Pallets', icon: '🔐' },
+        { id: 'licences', label: 'Licences', icon: '🪪' },
+        { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -334,6 +334,12 @@ export default function Manufacturer() {
         </div>
       )}
 
+      {tab === 'licences' && (
+        <div className="stack">
+          <LicenceBanner standing={standing} />
+          <LicenceApply />
+        </div>
+      )}
       {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}
       {tab === 'lookup' && <ProductLookup />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}

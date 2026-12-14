@@ -285,6 +285,11 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .licence.ok .licence-icon { background: var(--green-bg); }
 .licence.bad .licence-icon { background: var(--red-bg); }
 .licence.wait .licence-icon { background: var(--amber-bg); }
+.licence-strip { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding: 8px 0; }
+.licence-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.licence-dot.green { background: var(--green); }
+.licence-dot.red { background: var(--red); }
+.licence-dot.amber { background: var(--amber); }
 .kv { display: flex; gap: 24px; flex-wrap: wrap; }
 .kv-item { min-width: 110px; }
 .kv-k { font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }

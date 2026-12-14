@@ -48,6 +48,7 @@ function Router() {
     case 'guide': return <Guide />
     default: return <Home />
   }
+  // V2 verify route handled inside Verify component via hash parsing
 }
 
 function Dashboard() {

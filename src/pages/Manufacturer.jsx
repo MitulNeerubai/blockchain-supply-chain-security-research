@@ -14,6 +14,7 @@ import {
   canDelete, useDelete, useIncoming, useProductModals, useReclaimable,
 } from '../components/ProductList'
 import { PackagingTree } from '../components/PackagingTree'
+import { V2PalletForm, V2PalletList } from '../components/V2PalletForm'
 
 const EMPTY_FORM = { name: '', quantity: '1', description: '', batch: '', pkg: 'Pallet',
   ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
@@ -188,6 +189,7 @@ export default function Manufacturer() {
         { id: 'products', label: 'Products', icon: '📦', count: groups.all.length },
         { id: 'returns', label: 'Returns', icon: '↩', count: incoming.data?.length },
         { id: 'partners', label: 'Distributors', icon: '🚚', count: partners.data?.length, badge: requests.data?.length || 0 },
+        { id: 'v2pallets', label: 'V2 Pallets', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
@@ -321,6 +323,15 @@ export default function Manufacturer() {
         <Card title="Returns from distributors" subtitle="Products a distributor sent back to you, with their reason. Accept to take them back into stock." actions={<Button variant="ghost" size="sm" onClick={incoming.reload}>↻ Refresh</Button>}>
           <IncomingList incoming={incoming} onAccepted={reloadAll} emptyText="When a distributor returns one of your products it appears here." groupKey={p => p.holder} groupTitle="Returning distributor" />
         </Card>
+      )}
+
+      {tab === 'v2pallets' && (
+        <div className="stack">
+          <V2PalletForm onCommitted={products.reload} />
+          <Card title="Your pallets (v2)" actions={<Button variant="ghost" size="sm" onClick={() => {}}>Refresh</Button>}>
+            <V2PalletList address={s.address} />
+          </Card>
+        </div>
       )}
 
       {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}

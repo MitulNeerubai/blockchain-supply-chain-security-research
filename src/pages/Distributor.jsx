@@ -13,6 +13,7 @@ import {
   groupBy, useIncoming, useProductModals, useReclaimable, useReturn,
 } from '../components/ProductList'
 import { PackagingTree } from '../components/PackagingTree'
+import { V2TransferPanel } from '../components/V2Transfer'
 
 export default function Distributor() {
   const s = useSession()
@@ -146,6 +147,7 @@ export default function Distributor() {
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
         { id: 'inventory', label: 'Inventory', icon: '📦', count: groups.all.length },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
+        { id: 'v2transfer', label: 'V2 Transfer', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
@@ -172,6 +174,8 @@ export default function Distributor() {
           </Card>
         </div>
       )}
+
+      {tab === 'v2transfer' && <V2TransferPanel />}
 
       {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}
       {tab === 'lookup' && <ProductLookup />}

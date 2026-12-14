@@ -9,6 +9,7 @@ import { AuditVerdict, ProductLookup } from '../components/Products'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { GroupBox, IncomingList, PairPill, ProductItem, SplitForm, groupBy, useIncoming, useProductModals, useReturn } from '../components/ProductList'
+import { V2SellPanel } from '../components/V2Sell'
 
 export default function Retailer() {
   const s = useSession()
@@ -65,6 +66,7 @@ export default function Retailer() {
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
         { id: 'inventory', label: 'In store', icon: '🏪', count: inStore.length },
         { id: 'sold', label: 'Sold', icon: '✓', count: soldList.length },
+        { id: 'v2sell', label: 'V2 Sell', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
@@ -105,6 +107,7 @@ export default function Retailer() {
         </Card>
       )}
 
+      {tab === 'v2sell' && <V2SellPanel />}
       {tab === 'lookup' && <ProductLookup />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
       {modals}

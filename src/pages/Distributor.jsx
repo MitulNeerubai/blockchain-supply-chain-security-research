@@ -28,7 +28,7 @@ export default function Distributor() {
   const [filter, setFilter] = useState('all')
   const [prodSearch, setProdSearch] = useState('')
 
-  const held = useLoad(async () => loadProducts(await reader().pt.getHolderProducts(s.address)), [s.address])
+  const held = useLoad(async () => { const { pt } = reader(); if (!pt) return []; return loadProducts(await pt.getHolderProducts(s.address)) }, [s.address])
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const list = held.data || []
   const mine = p => sameAddr(p.holder, s.address)

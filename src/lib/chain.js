@@ -15,7 +15,10 @@ const C = deployment.contracts
 /** Contract instances bound to a runner (signer for writes, provider for reads). */
 export function getContracts(runner) {
   const out = {}
-  for (const [k, v] of Object.entries(C)) out[k] = new ethers.Contract(v.address, v.abi, runner)
+  for (const [k, v] of Object.entries(C)) {
+    if (v.address === ethers.ZeroAddress) continue
+    out[k] = new ethers.Contract(v.address, v.abi, runner)
+  }
   return out
 }
 
@@ -219,6 +222,7 @@ export async function loadProducts(ids) {
   const unique = [...new Set(ids.map(i => i.toString()))]
   if (!unique.length) return []
   const { pt } = reader()
+  if (!pt) return []
   const out = []
   for (let i = 0; i < unique.length; i += CHUNK) {
     const part = unique.slice(i, i + CHUNK)
@@ -231,13 +235,16 @@ export async function loadProducts(ids) {
 
 /** Public: every product on the chain (no wallet). */
 export async function loadAllProducts() {
-  const ids = await reader().pt.getAllProductIds()
+  const { pt } = reader()
+  if (!pt) return []
+  const ids = await pt.getAllProductIds()
   if (!ids.length) return []
   return loadProducts(ids.map(id => id.toString()))
 }
 
 export async function loadProduct(id) {
   const { pt } = reader()
+  if (!pt) throw new Error('V1 product tracking is not deployed on this chain.')
   const [p, h, parentId, childIds] = await Promise.all([
     pt.getProduct(id), pt.getTransferHistory(id),
     pt.getParent(id).catch(() => 0n),
@@ -269,7 +276,8 @@ export async function loadChildren(id) {
 }
 
 export async function loadAuditWithLineage(id) {
-  const { pt } = reader()
+  const { pt, ta } = reader()
+  if (!pt || !ta) throw new Error('V1 product tracking is not deployed on this chain.')
   let audit = await loadAudit(id)
   if (audit.verified) return { audit, inheritedFrom: null }
   let cur = BigInt(id)
@@ -326,6 +334,7 @@ export async function loadAudit(id) {
 
 export async function loadAuditLog(limit = 50) {
   const { audit } = reader()
+  if (!audit) return []
   const total = Number(await audit.totalEntries())
   if (!total) return []
   const from = Math.max(0, total - limit)

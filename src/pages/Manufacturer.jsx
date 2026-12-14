@@ -39,7 +39,7 @@ export default function Manufacturer() {
   const [showIpfs, setShowIpfs] = useState(false)
   const [ipfsWarn, setIpfsWarn] = useState('')
 
-  const products = useLoad(async () => loadProducts(await reader().pt.getManufacturerProducts(s.address)), [s.address])
+  const products = useLoad(async () => { const { pt } = reader(); if (!pt) return []; return loadProducts(await pt.getManufacturerProducts(s.address)) }, [s.address])
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const list = products.data || []
   const mine = p => sameAddr(p.holder, s.address)
@@ -69,7 +69,7 @@ export default function Manufacturer() {
     setBatchTaken(null)
     if (!batchClean) return
     const t = setTimeout(async () => {
-      try { const id = await reader().pt.batchUsedBy(s.address, batchClean); setBatchTaken(id && id !== 0n ? String(id) : null) }
+      try { const { pt } = reader(); if (!pt) return; const id = await pt.batchUsedBy(s.address, batchClean); setBatchTaken(id && id !== 0n ? String(id) : null) }
       catch { /* older contract without the check */ }
     }, 350)
     return () => clearTimeout(t)

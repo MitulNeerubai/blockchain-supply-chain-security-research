@@ -317,7 +317,7 @@ export function useReturn(onDone) {
   const [reason, setReason] = useState('')
 
   async function openFor(p) {
-    const shipper = await reader().pt.shipperTo(p.id, s.address).catch(() => null)
+    const { pt } = reader(); const shipper = pt ? await pt.shipperTo(p.id, s.address).catch(() => null) : null
     setReason('')
     setTarget({ p, to: shipper && !/^0x0+$/.test(shipper) ? shipper : p.manufacturer })
   }
@@ -432,7 +432,9 @@ export function CallBackBanner({ items, info, onDone }) {
 export function useIncoming() {
   const s = useSession()
   return useLoad(async () => {
-    const ids = await reader().pt.getShipmentsTo(s.address)
+    const { pt } = reader()
+    if (!pt) return []
+    const ids = await pt.getShipmentsTo(s.address)
     return (await loadProducts(ids)).filter(p => p.status === 1 && sameAddr(p.pending, s.address))
   }, [s.address])
 }

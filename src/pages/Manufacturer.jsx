@@ -189,8 +189,8 @@ export default function Manufacturer() {
         { id: 'products', label: 'Products', icon: '📦', count: groups.all.length },
         { id: 'returns', label: 'Returns', icon: '↩', count: incoming.data?.length },
         { id: 'partners', label: 'Distributors', icon: '🚚', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'v2pallets', label: 'V2 Pallets', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
+        { id: 'v2pallets', label: 'Merkle Pallets', icon: '🔐' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

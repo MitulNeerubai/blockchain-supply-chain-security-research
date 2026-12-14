@@ -147,8 +147,8 @@ export default function Distributor() {
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
         { id: 'inventory', label: 'Inventory', icon: '📦', count: groups.all.length },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'v2transfer', label: 'V2 Transfer', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
+        { id: 'v2transfer', label: 'Merkle Transfer', icon: '🔐' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

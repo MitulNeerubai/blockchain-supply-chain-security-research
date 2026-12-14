@@ -66,8 +66,8 @@ export default function Retailer() {
         { id: 'incoming', label: 'Incoming', icon: '📬', count: incoming.data?.length },
         { id: 'inventory', label: 'In store', icon: '🏪', count: inStore.length },
         { id: 'sold', label: 'Sold', icon: '✓', count: soldList.length },
-        { id: 'v2sell', label: 'V2 Sell', icon: '🌳' },
         { id: 'lookup', label: 'Product lookup', icon: '🔍' },
+        { id: 'v2sell', label: 'Merkle Sell', icon: '🔐' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

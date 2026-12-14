@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-02T01:02:56.213Z",
-  "deployBlock": 8268645,
+  "deployedAt": "2026-12-14T19:00:07.724Z",
+  "deployBlock": 8819359,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x5e8a4434cb6221C20Dd2676EcA66C3d9D65A992F",
+      "address": "0x833bBf74Bc0f8aB200192dE71655b1D2439D43be",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xcac88D7F5768a664f4Aa5A7C24E803Bcac29ec59",
+      "address": "0x4794606fE8EeC2d1250Bea1CF72113f591888d14",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0xdACEBf71D6073eb96dF6d29db9E887F717E26c5e",
+      "address": "0x2094fe1a80539c07a208e74D0F49416F4deA606d",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0x783BE2767C15d0e575486FC31fB239b39A371937",
+      "address": "0xA2fC6C6acD275C41FF7FdF9AC83B6F5DC76eFecd",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0xe1eCB716122a2C5d9A5a4f0c280498d11E5Cf5e8",
+      "address": "0xd089B87d361B1456A3558d6E1F22CaA9653EB329",
       "abi": [
         {
           "inputs": [
@@ -1932,7 +1932,7 @@
     },
     "pt": {
       "name": "ProductTransfer",
-      "address": "0xff6346355Ff0B1Ce37489e04BF6F259e5629609B",
+      "address": "0x0000000000000000000000000000000000000000",
       "abi": [
         {
           "inputs": [
@@ -2636,6 +2636,19 @@
           "type": "function"
         },
         {
+          "inputs": [],
+          "name": "getAllProductIds",
+          "outputs": [
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
           "inputs": [
             {
               "internalType": "uint256",
@@ -2649,6 +2662,25 @@
               "internalType": "address",
               "name": "",
               "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "productId",
+              "type": "uint256"
+            }
+          ],
+          "name": "getChildren",
+          "outputs": [
+            {
+              "internalType": "uint256[]",
+              "name": "",
+              "type": "uint256[]"
             }
           ],
           "stateMutability": "view",
@@ -2762,38 +2794,6 @@
               "internalType": "uint256",
               "name": "",
               "type": "uint256"
-            }
-          ],
-          "stateMutability": "view",
-          "type": "function"
-        },
-        {
-          "inputs": [
-            {
-              "internalType": "uint256",
-              "name": "productId",
-              "type": "uint256"
-            }
-          ],
-          "name": "getChildren",
-          "outputs": [
-            {
-              "internalType": "uint256[]",
-              "name": "",
-              "type": "uint256[]"
-            }
-          ],
-          "stateMutability": "view",
-          "type": "function"
-        },
-        {
-          "inputs": [],
-          "name": "getAllProductIds",
-          "outputs": [
-            {
-              "internalType": "uint256[]",
-              "name": "",
-              "type": "uint256[]"
             }
           ],
           "stateMutability": "view",
@@ -3452,7 +3452,7 @@
     },
     "ta": {
       "name": "TraceabilityAudit",
-      "address": "0xf7375EBA35480575b61Ae3e2E7cBB2aB2B3D7BDf",
+      "address": "0x0000000000000000000000000000000000000000",
       "abi": [
         {
           "inputs": [
@@ -3621,9 +3621,795 @@
         }
       ]
     },
+    "ptv2": {
+      "name": "ProductTransferV2",
+      "address": "0xeE653948F4C4F3Df9150A062C3c174E8Ff008b84",
+      "abi": [
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "_credRegistry",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "_didRegistry",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "_auditLog",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "nonpayable",
+          "type": "constructor"
+        },
+        {
+          "inputs": [],
+          "name": "MerkleProofInvalidMultiproof",
+          "type": "error"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "count",
+              "type": "uint256"
+            }
+          ],
+          "name": "ItemBatchTransferred",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "retailer",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "bool",
+              "name": "duplicate",
+              "type": "bool"
+            }
+          ],
+          "name": "ItemSold",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            }
+          ],
+          "name": "ItemTransferred",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "manufacturer",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "bytes32",
+              "name": "merkleRoot",
+              "type": "bytes32"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint32",
+              "name": "numCases",
+              "type": "uint32"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint32",
+              "name": "numBoxes",
+              "type": "uint32"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint32",
+              "name": "numUnits",
+              "type": "uint32"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "productName",
+              "type": "string"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "batchNumber",
+              "type": "string"
+            }
+          ],
+          "name": "PalletCommitted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "manufacturer",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint256",
+              "name": "count",
+              "type": "uint256"
+            }
+          ],
+          "name": "PalletsBatchCommitted",
+          "type": "event"
+        },
+        {
+          "inputs": [],
+          "name": "LEVEL_BOX",
+          "outputs": [
+            {
+              "internalType": "uint8",
+              "name": "",
+              "type": "uint8"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "LEVEL_CASE",
+          "outputs": [
+            {
+              "internalType": "uint8",
+              "name": "",
+              "type": "uint8"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "LEVEL_PALLET",
+          "outputs": [
+            {
+              "internalType": "uint8",
+              "name": "",
+              "type": "uint8"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "LEVEL_UNIT",
+          "outputs": [
+            {
+              "internalType": "uint8",
+              "name": "",
+              "type": "uint8"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "auditLog",
+          "outputs": [
+            {
+              "internalType": "contract AuditLog",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "palletId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "merkleRoot",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numCases",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numBoxes",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numUnits",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "string",
+                  "name": "productName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "batchNumber",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct ProductTransferV2.PalletInput[]",
+              "name": "pallets",
+              "type": "tuple[]"
+            }
+          ],
+          "name": "batchCommitPallets",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "itemId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint8",
+                  "name": "level",
+                  "type": "uint8"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "parentId",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct ProductTransferV2.TransferItem[]",
+              "name": "items",
+              "type": "tuple[]"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "bool[]",
+              "name": "proofFlags",
+              "type": "bool[]"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            }
+          ],
+          "name": "batchTransfer",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "merkleRoot",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "numCases",
+              "type": "uint32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "numBoxes",
+              "type": "uint32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "numUnits",
+              "type": "uint32"
+            },
+            {
+              "internalType": "string",
+              "name": "productName",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "batchNumber",
+              "type": "string"
+            }
+          ],
+          "name": "commitPallet",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "credRegistry",
+          "outputs": [
+            {
+              "internalType": "contract CredentialRegistry",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "didRegistry",
+          "outputs": [
+            {
+              "internalType": "contract DIDRegistry",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "getAllPalletIds",
+          "outputs": [
+            {
+              "internalType": "bytes32[]",
+              "name": "",
+              "type": "bytes32[]"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getItemOwner",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getItemPallet",
+          "outputs": [
+            {
+              "internalType": "bytes32",
+              "name": "",
+              "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "mf",
+              "type": "address"
+            }
+          ],
+          "name": "getManufacturerPallets",
+          "outputs": [
+            {
+              "internalType": "bytes32[]",
+              "name": "",
+              "type": "bytes32[]"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getPallet",
+          "outputs": [
+            {
+              "components": [
+                {
+                  "internalType": "bytes32",
+                  "name": "palletId",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "merkleRoot",
+                  "type": "bytes32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numCases",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numBoxes",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "uint32",
+                  "name": "numUnits",
+                  "type": "uint32"
+                },
+                {
+                  "internalType": "address",
+                  "name": "manufacturer",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "committedAt",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "string",
+                  "name": "productName",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "batchNumber",
+                  "type": "string"
+                }
+              ],
+              "internalType": "struct ProductTransferV2.PalletCommitment",
+              "name": "",
+              "type": "tuple"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getSaleInfo",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "count",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "firstSeller",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "firstSaleTime",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            }
+          ],
+          "name": "markSold",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "resolveOwner",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "totalPallets",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            }
+          ],
+          "name": "transferItem",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            }
+          ],
+          "name": "verifyItem",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "valid",
+              "type": "bool"
+            },
+            {
+              "internalType": "address",
+              "name": "manufacturer",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "currentOwner",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "productName",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "committedAt",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bool",
+              "name": "soldBefore",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numSales",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        }
+      ]
+    },
     "ks": {
       "name": "KeyStore",
-      "address": "0x6d6E34Ce68aaf7D8a455a3D43b6D5a7151536a81",
+      "address": "0xe6aAb6991aa901ff0FDF256f94c5D19eCeEEE616",
       "abi": [
         {
           "anonymous": false,

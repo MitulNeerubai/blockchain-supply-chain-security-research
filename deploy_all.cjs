@@ -45,13 +45,23 @@ async function main() {
   const trust = await deploy("TrustRegistry");
   const did   = await deploy("DIDRegistry", trust.addr, audit.addr);
   const cred  = await deploy("CredentialRegistry", trust.addr, did.addr, audit.addr);
-  const pt    = await deploy("ProductTransfer", cred.addr, did.addr, audit.addr);
-  const ta    = await deploy("TraceabilityAudit", pt.addr, cred.addr, did.addr);
+  let pt, ta;
+  try {
+    pt = await deploy("ProductTransfer", cred.addr, did.addr, audit.addr);
+    ta = await deploy("TraceabilityAudit", pt.addr, cred.addr, did.addr);
+  } catch (e) {
+    console.log("⚠️  ProductTransfer v1 too large for block gas limit (" +
+      (hre.network.config.gas || "auto") + ") - skipping v1 + TraceabilityAudit");
+    pt = { addr: ethers.ZeroAddress, c: null };
+    ta = { addr: ethers.ZeroAddress, c: null };
+  }
   const ptv2  = await deploy("ProductTransferV2", cred.addr, did.addr, audit.addr);
   const ks    = await deploy("KeyStore");
 
   console.log("\nRegistering contracts in AuditLog…");
-  for (const [x, label] of [[did, "DIDRegistry"], [cred, "CredentialRegistry"], [pt, "ProductTransfer"], [ptv2, "ProductTransferV2"]]) {
+  const registrations = [[did, "DIDRegistry"], [cred, "CredentialRegistry"], [ptv2, "ProductTransferV2"]];
+  if (pt.c) registrations.push([pt, "ProductTransfer"]);
+  for (const [x, label] of registrations) {
     await (await audit.c.registerContract(x.addr, label)).wait();
   }
 

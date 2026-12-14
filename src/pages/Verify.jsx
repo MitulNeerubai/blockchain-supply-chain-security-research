@@ -75,15 +75,15 @@ function VerifyV2({ palletId, itemId }) {
       <Card>
         <div className="row">
           <div className="grow">
-            <b>V2 Merkle Verification</b>
-            <div className="muted small">Zero-gas on-chain proof check. No wallet needed.</div>
+            <b>Product Verification</b>
+            <div className="muted small">On-chain proof check. No wallet needed.</div>
           </div>
           <ScanButton size="sm" label="Scan" />
         </div>
       </Card>
 
       <div className="stack" style={{ marginTop: 16 }}>
-        {state.loading && <div className="card"><Loading>Verifying Merkle proof on-chain...</Loading></div>}
+        {state.loading && <div className="card"><Loading>Verifying on-chain...</Loading></div>}
         {state.err && (
           <div>
             <Alert type="error">{state.err}</Alert>
@@ -103,15 +103,15 @@ function VerifyV2({ palletId, itemId }) {
             <div className={`card verdict ${r.valid ? (r.soldBefore ? 'warn' : 'ok') : 'bad'}`}>
               <div className="verdict-icon">{r.valid ? (r.soldBefore ? '!' : '✓') : '✕'}</div>
               <div className="verdict-title">
-                {!r.valid ? 'Invalid - Merkle proof failed'
+                {!r.valid ? 'Invalid - proof check failed'
                   : r.soldBefore && r.numSales > 1 ? `DUPLICATE SALE DETECTED (sold ${r.numSales} times)`
                   : r.soldBefore ? 'Authentic - sold to customer'
-                  : 'Authentic - Merkle proof verified'}
+                  : 'Authentic - verified on-chain'}
               </div>
               <p className="muted" style={{ marginTop: 6 }}>
                 {r.valid
-                  ? 'This item is cryptographically proven to belong to the committed pallet. The Merkle proof was verified on-chain at zero gas cost.'
-                  : 'The Merkle proof does not match the on-chain root. This item may be counterfeit.'}
+                  ? 'This item is cryptographically proven to belong to the committed pallet. The proof was verified on-chain.'
+                  : 'The proof does not match the on-chain record. This item may be counterfeit.'}
               </p>
               {r.soldBefore && r.numSales > 1 && (
                 <div style={{ marginTop: 12, textAlign: 'left' }}>

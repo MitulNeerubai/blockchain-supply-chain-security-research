@@ -70,7 +70,7 @@ export function V2TransferPanel() {
 
   return (
     <div className="stack">
-      <Card title="V2 Pallet transfers" subtitle="Transfer whole pallets or batch-transfer cases using Merkle proofs."
+      <Card title="Ship products" subtitle="Transfer whole pallets or select individual cases to a licensed partner."
         actions={<>
           <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
             Import pallet <input type="file" accept=".json" onChange={handleImport} hidden />

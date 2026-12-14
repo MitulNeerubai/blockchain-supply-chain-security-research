@@ -48,7 +48,7 @@ export function V2SellPanel() {
 
   return (
     <div className="stack">
-      <Card title="V2 Mark sold" subtitle="Mark units as sold. If a unit has been sold before, it flags a duplicate (copied-label attack)."
+      <Card title="Sell products" subtitle="Mark individual units as sold to customers. Duplicate sales are flagged on-chain to detect copied labels."
         actions={<>
           <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
             Import pallet <input type="file" accept=".json" onChange={handleImport} hidden />
@@ -89,7 +89,7 @@ function SellModal({ pallet, onSell, busy, onClose }) {
 
   return (
     <Modal title={`Sell units - ${pallet.productName}`} onClose={onClose} width={600}>
-      <p className="muted small" style={{ marginBottom: 12 }}>Select a unit to mark as sold. Duplicate sales are flagged on-chain.</p>
+      <p className="muted small" style={{ marginBottom: 12 }}>Select a unit to sell. Duplicate sales are flagged on-chain.</p>
       <div style={{ maxHeight: 400, overflow: 'auto' }}>
         {units.map((u, i) => {
           const info = saleInfo[u.id]
@@ -113,7 +113,7 @@ function SellModal({ pallet, onSell, busy, onClose }) {
         })}
       </div>
       <div className="row-between" style={{ marginTop: 12 }}>
-        <p className="faint small">Each sale is recorded on-chain. A unit sold more than once triggers a duplicate-sale alert.</p>
+        <p className="faint small">Each sale is recorded on-chain. A unit sold more than once is flagged as a potential copied label.</p>
         <Button variant="ghost" onClick={onClose}>Close</Button>
       </div>
     </Modal>

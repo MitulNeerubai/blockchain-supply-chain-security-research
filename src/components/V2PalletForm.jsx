@@ -66,9 +66,9 @@ export function V2PalletForm({ onCommitted }) {
 
   return (
     <div className="stack">
-      <Card title="Create a pallet (v2 Merkle)" subtitle="Commits one Merkle root on-chain covering the entire packaging hierarchy."
-        actions={<Button variant="ghost" size="sm" onClick={() => setShowForm(v => !v)}>{showForm ? 'Hide form' : '+ New pallet'}</Button>}>
-        {!showForm ? <p className="faint small">Click "+ New pallet" to open the form.</p> : (
+      <Card title="Create a product" subtitle="Creates a product with its full packaging hierarchy (pallet, cases, boxes, units) in one transaction."
+        actions={<Button variant="ghost" size="sm" onClick={() => setShowForm(v => !v)}>{showForm ? 'Hide form' : '+ New product'}</Button>}>
+        {!showForm ? <p className="faint small">Click "+ New product" to open the form.</p> : (
           <form className="form" onSubmit={create} noValidate>
             <div className="form-grid">
               <Field label="Product name *" error={showErr('name')}>
@@ -92,7 +92,7 @@ export function V2PalletForm({ onCommitted }) {
             </div>
             {submitted && Object.keys(errors).length > 0 && <Alert type="error">Fill in all required fields.</Alert>}
             <div className="row-between" style={{ marginTop: 12 }}>
-              <p className="faint small">One on-chain transaction commits the entire hierarchy. IDs are generated with HMAC-SHA256.</p>
+              <p className="faint small">One on-chain transaction commits the entire packaging hierarchy.</p>
               <Button type="submit" loading={busy === 'v2commit' || building} disabled={building}>
                 {building ? 'Building tree...' : 'Commit pallet'}
               </Button>

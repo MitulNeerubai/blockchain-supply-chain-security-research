@@ -174,7 +174,7 @@ export default function Manufacturer() {
     <DashFrame facts={facts} onGo={setTab}>
       <PageHead session={s} title={s.company} />
       <div style={{ marginBottom: 20 }}><LicenceBanner standing={standing} /></div>
-      {!canCreate && <div style={{ marginBottom: 20 }}><LicenceApply /></div>}
+      <div style={{ marginBottom: 20 }}><LicenceApply /></div>
 
       <div className="grid grid-stats" style={{ marginBottom: 20 }}>
         <Stat label="In stock" value={groups.stock.length} />

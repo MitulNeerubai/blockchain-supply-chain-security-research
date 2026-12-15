@@ -165,7 +165,16 @@ function serveStatic(pathname, res) {
   const target = inside && existsSync(file) && statSync(file).isFile() ? file : join(STATIC_DIR, 'index.html') // SPA fallback
   if (!existsSync(target)) return json(res, 404, { error: 'UI not built. Run: npm run build' })
   const mime = MIME[extname(target)] || 'application/octet-stream'
-  res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': mime.startsWith('text/html') ? 'no-store' : 'public, max-age=31536000, immutable' })
+  const headers = { 'Content-Type': mime }
+  if (mime.startsWith('text/html')) {
+    headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    headers['CDN-Cache-Control'] = 'no-store'
+    headers['Pragma'] = 'no-cache'
+    headers['Expires'] = '0'
+  } else {
+    headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+  }
+  res.writeHead(200, headers)
   createReadStream(target).pipe(res)
 }
 

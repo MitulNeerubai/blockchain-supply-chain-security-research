@@ -8,7 +8,13 @@ import { short } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
-const DEFAULT_FORM = { name: '', batch: '', numCases: '3', numBoxes: '2', numUnits: '5' }
+const DEFAULT_FORM = {
+  name: '', batch: '', numCases: '3', numBoxes: '2', numUnits: '5',
+  ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
+  servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '',
+  fiber: '', sugar: '', cholesterol: '',
+}
+const CERT_OPTIONS = ['USDA Inspected', 'Certified Organic', 'Certified Angus', 'Halal', 'Kosher', 'Non-GMO', 'Grass Fed', 'Free Range']
 
 export function V2PalletForm({ onCommitted }) {
   const s = useSession()
@@ -16,6 +22,7 @@ export function V2PalletForm({ onCommitted }) {
   const [form, setForm] = useState(DEFAULT_FORM)
   const [submitted, setSubmitted] = useState(false)
   const [showForm, setShowForm] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
   const [building, setBuilding] = useState(false)
   const [lastPallet, setLastPallet] = useState(null)
 
@@ -26,12 +33,30 @@ export function V2PalletForm({ onCommitted }) {
   if (!form.numCases || Number(form.numCases) < 1) errors.numCases = 'At least 1 case.'
   if (!form.numBoxes || Number(form.numBoxes) < 1) errors.numBoxes = 'At least 1 box per case.'
   if (!form.numUnits || Number(form.numUnits) < 1) errors.numUnits = 'At least 1 unit per box.'
+  if (!form.ingredients.trim()) errors.ingredients = 'Ingredients are required.'
+  if (!form.storageTemp.trim()) errors.storageTemp = 'Storage temperature is required.'
+  if (!form.expiryDate) errors.expiryDate = 'Expiry date is required.'
+  else if (new Date(form.expiryDate) <= new Date(new Date().toDateString())) errors.expiryDate = 'Expiry date must be after today.'
+  if (!form.certifications.trim()) errors.certifications = 'Select at least one certification.'
+  if (!form.servingSize.trim()) errors.servingSize = 'Serving size is required.'
+  if (form.calories === '') errors.calories = 'Required.'
+  if (form.protein === '') errors.protein = 'Required.'
+  if (form.fat === '') errors.fat = 'Required.'
+  if (form.carbs === '') errors.carbs = 'Required.'
+  if (form.sodium === '') errors.sodium = 'Required.'
+  if (form.fiber === '') errors.fiber = 'Required.'
+  if (form.sugar === '') errors.sugar = 'Required.'
+  if (form.cholesterol === '') errors.cholesterol = 'Required.'
   const totalUnits = (Number(form.numCases) || 0) * (Number(form.numBoxes) || 0) * (Number(form.numUnits) || 0)
   const showErr = k => submitted && errors[k]
+
+  const detailErrors = ['ingredients', 'storageTemp', 'expiryDate', 'certifications', 'servingSize', 'calories', 'protein', 'fat', 'carbs', 'sodium', 'fiber', 'sugar', 'cholesterol']
+  const hasDetailError = submitted && detailErrors.some(k => errors[k])
 
   async function create(e) {
     e.preventDefault()
     setSubmitted(true)
+    if (hasDetailError) setShowDetails(true)
     if (Object.keys(errors).length) return
 
     setBuilding(true)
@@ -42,6 +67,24 @@ export function V2PalletForm({ onCommitted }) {
       const serial = Date.now()
       const structure = { numCases: Number(form.numCases), numBoxes: Number(form.numBoxes), numUnits: Number(form.numUnits) }
       const pallet = await buildPallet(secret, serial, structure, form.name.trim(), form.batch.trim())
+
+      pallet.productDetails = {
+        ingredients: form.ingredients.trim(),
+        storageTemp: form.storageTemp.trim(),
+        expiryDate: form.expiryDate,
+        certifications: form.certifications.trim(),
+        nutrition: {
+          servingSize: form.servingSize.trim(),
+          calories: Number(form.calories),
+          protein: Number(form.protein),
+          fat: Number(form.fat),
+          carbs: Number(form.carbs),
+          sodium: Number(form.sodium),
+          fiber: Number(form.fiber),
+          sugar: Number(form.sugar),
+          cholesterol: Number(form.cholesterol),
+        },
+      }
 
       setBuilding(false)
       await run('v2commit', () => s.write.ptv2.commitPallet(
@@ -55,6 +98,7 @@ export function V2PalletForm({ onCommitted }) {
           setLastPallet(pallet)
           setForm(DEFAULT_FORM)
           setSubmitted(false)
+          setShowDetails(false)
           onCommitted?.()
         },
       })
@@ -63,6 +107,12 @@ export function V2PalletForm({ onCommitted }) {
       console.error('Pallet build failed:', err)
     }
   }
+
+  const toggleCert = c => setForm(f => {
+    const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
+    const next = list.includes(c) ? list.filter(x => x !== c) : [...list, c]
+    return { ...f, certifications: next.join(', ') }
+  })
 
   return (
     <div className="stack">
@@ -89,6 +139,72 @@ export function V2PalletForm({ onCommitted }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Stat label="Total units" value={totalUnits || 0} />
               </div>
+
+              <div className="span-all">
+                <details className="ipfs-details-section" open={showDetails || hasDetailError} onToggle={e => setShowDetails(e.target.open)}>
+                  <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored off-chain in exported JSON) * {showDetails ? '▴' : '▾'}</summary>
+                  <div className="form-grid" style={{ marginTop: 10 }}>
+                    <div className="span-all">
+                      <Field label="Ingredients *" error={showErr('ingredients')} hint="Comma-separated list of ingredients">
+                        <textarea className={`input${showErr('ingredients') ? ' invalid' : ''}`} rows={2} placeholder="e.g. USDA Choice Beef, Salt, Black Pepper, Garlic Powder" value={form.ingredients} onChange={set('ingredients')} maxLength={500} />
+                      </Field>
+                    </div>
+                    <Field label="Storage temperature *" error={showErr('storageTemp')} hint="How the product should be stored">
+                      <input className={`input${showErr('storageTemp') ? ' invalid' : ''}`} placeholder="e.g. Keep refrigerated at 35-40 F" value={form.storageTemp} onChange={set('storageTemp')} maxLength={100} />
+                    </Field>
+                    <Field label="Expiry date *" error={showErr('expiryDate')}>
+                      <input className={`input${showErr('expiryDate') ? ' invalid' : ''}`} type="date" value={form.expiryDate} onChange={set('expiryDate')} min={new Date().toISOString().slice(0, 10)} />
+                    </Field>
+                    <div className="span-all">
+                      <div className="field-label" style={{ marginBottom: 6 }}>Certifications *</div>
+                      {showErr('certifications') && <div className="field-error" style={{ marginBottom: 6 }}>{errors.certifications}</div>}
+                      {(() => {
+                        const active = form.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                        const custom = active.filter(c => !CERT_OPTIONS.includes(c))
+                        const allOptions = [...CERT_OPTIONS, ...custom]
+                        return (
+                          <>
+                            <div className="check-row">
+                              {allOptions.map(c => (
+                                <label key={c} className="check">
+                                  <input type="checkbox" checked={active.includes(c)} onChange={() => toggleCert(c)} />
+                                  <span>{c}</span>
+                                </label>
+                              ))}
+                            </div>
+                            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+                              <input className="input" style={{ flex: 1 }} placeholder="Other certification..." value={form.customCert} onChange={set('customCert')} maxLength={80}
+                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); document.getElementById('add-cert-btn')?.click() } }} />
+                              <Button type="button" id="add-cert-btn" size="sm" disabled={!form.customCert.trim()} onClick={() => setForm(f => {
+                                const val = f.customCert.trim()
+                                if (!val) return f
+                                const list = f.certifications.split(',').map(s => s.trim()).filter(Boolean)
+                                if (list.includes(val)) return { ...f, customCert: '' }
+                                return { ...f, certifications: [...list, val].join(', '), customCert: '' }
+                              })}>+ Add</Button>
+                            </div>
+                          </>
+                        )
+                      })()}
+                    </div>
+                    <div className="span-all">
+                      <div className="field-label" style={{ marginBottom: 6 }}>Nutrition facts (per serving) *</div>
+                      <div className="form-grid">
+                        <Field label="Serving size *" error={showErr('servingSize')}><input className={`input${showErr('servingSize') ? ' invalid' : ''}`} placeholder="e.g. 4 oz (113g)" value={form.servingSize} onChange={set('servingSize')} maxLength={50} /></Field>
+                        <Field label="Calories *" error={showErr('calories')}><input className={`input${showErr('calories') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.calories} onChange={set('calories')} /></Field>
+                        <Field label="Protein (g) *" error={showErr('protein')}><input className={`input${showErr('protein') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.protein} onChange={set('protein')} /></Field>
+                        <Field label="Total fat (g) *" error={showErr('fat')}><input className={`input${showErr('fat') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.fat} onChange={set('fat')} /></Field>
+                        <Field label="Carbs (g) *" error={showErr('carbs')}><input className={`input${showErr('carbs') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.carbs} onChange={set('carbs')} /></Field>
+                        <Field label="Sodium (mg) *" error={showErr('sodium')}><input className={`input${showErr('sodium') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.sodium} onChange={set('sodium')} /></Field>
+                        <Field label="Fiber (g) *" error={showErr('fiber')}><input className={`input${showErr('fiber') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.fiber} onChange={set('fiber')} /></Field>
+                        <Field label="Sugar (g) *" error={showErr('sugar')}><input className={`input${showErr('sugar') ? ' invalid' : ''}`} type="number" step="0.1" placeholder="0" value={form.sugar} onChange={set('sugar')} /></Field>
+                        <Field label="Cholesterol (mg) *" error={showErr('cholesterol')}><input className={`input${showErr('cholesterol') ? ' invalid' : ''}`} type="number" placeholder="0" value={form.cholesterol} onChange={set('cholesterol')} /></Field>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="faint small" style={{ marginTop: 8 }}>These details travel with the pallet JSON file. Supply chain participants who import the file can view them.</p>
+                </details>
+              </div>
             </div>
             {submitted && Object.keys(errors).length > 0 && <Alert type="error">Fill in all required fields.</Alert>}
             <div className="row-between" style={{ marginTop: 12 }}>
@@ -105,13 +221,15 @@ export function V2PalletForm({ onCommitted }) {
   )
 }
 
-export function V2PalletList({ address }) {
+export function V2PalletList({ address, onLoaded }) {
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
     const rows = await Promise.all(ids.map(id => reader().ptv2.getPallet(id)))
     return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
   }, [address])
+
+  useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
 
   const [qrPallet, setQrPallet] = useState(null)
 

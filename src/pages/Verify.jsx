@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ethers } from 'ethers'
-import { EXPLORER, CHAIN_NAME, loadAuditWithLineage, loadProduct, loadProductLineage, reader } from '../lib/chain'
-import { go, useDirectory, useNetwork } from '../lib/app'
-import { KIND, errMsg, fmtDate, short, shortId } from '../lib/format'
+import { EXPLORER, CHAIN_NAME, reader } from '../lib/chain'
+import { useDirectory } from '../lib/app'
+import { errMsg, fmtDate, short } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
 import { loadPalletTree, importPalletJSON } from '../lib/v2store'
-import { Alert, Button, Card, CompanyLink, CredPill, Entity, Loading, Pill } from '../components/ui'
-import { QRModal, StatusPill, Timeline, locationOf } from '../components/Products'
+import { Alert, Button, Card, CompanyLink, Loading } from '../components/ui'
 import { ScanButton } from '../components/QRScanner'
 
 function parseV2FromHash() {
@@ -17,8 +15,7 @@ function parseV2FromHash() {
   return null
 }
 
-/** Public product page (#/product/<id>, #/verify, #/verify/v2/{palletId}/{itemId}) - no wallet needed. */
-export default function Verify({ productId }) {
+export default function Verify() {
   const [v2, setV2] = useState(parseV2FromHash)
 
   useEffect(() => {
@@ -28,19 +25,45 @@ export default function Verify({ productId }) {
   }, [])
 
   if (v2) return <VerifyV2 palletId={v2.palletId} itemId={v2.itemId} />
-  return <VerifyV1 productId={productId} />
+  return <VerifyLanding />
+}
+
+function VerifyLanding() {
+  return (
+    <div className="page">
+      <Card>
+        <div className="row">
+          <div className="grow">
+            <b>Product Verification</b>
+            <div className="muted small">Scan a product QR code to verify its chain of custody on {CHAIN_NAME}. No wallet needed.</div>
+          </div>
+          <ScanButton size="sm" label="Scan QR" />
+        </div>
+      </Card>
+      <div className="stack" style={{ marginTop: 16 }}>
+        <Alert type="info">Scan a product's QR code to verify it on the blockchain, or <a href="#/products">browse all products</a>.</Alert>
+        <p className="footer-note">
+          Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> - <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer</a></>}
+        </p>
+      </div>
+    </div>
+  )
 }
 
 function VerifyV2({ palletId, itemId }) {
   const d = useDirectory()
   const [state, setState] = useState({ loading: true, err: '', result: null })
   const [importErr, setImportErr] = useState('')
+  const [details, setDetails] = useState(null)
 
   async function verify() {
     setState({ loading: true, err: '', result: null })
+    setDetails(null)
     try {
       const tree = loadPalletTree(palletId)
       if (!tree) { setState({ loading: false, err: 'Pallet tree data not found in this browser. Import the pallet JSON file to verify.', result: null }); return }
+
+      if (tree.productDetails) setDetails(tree.productDetails)
 
       const proof = getProof(tree, itemId)
       const r = await reader().ptv2.verifyItem(palletId, itemId, proof.level, proof.parentId, proof.proof)
@@ -135,155 +158,34 @@ function VerifyV2({ palletId, itemId }) {
                 </div>
               </Card>
             )}
-          </>
-        )}
 
-        <p className="footer-note">
-          Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> - <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer</a></>}
-        </p>
-      </div>
-    </div>
-  )
-}
-
-function VerifyV1({ productId }) {
-  const d = useDirectory()
-  const net = useNetwork()
-  const [id, setId] = useState(productId || '')
-  const [state, setState] = useState({ loading: !!productId, err: '', product: null, audit: null, inheritedFrom: null, reclaim: null })
-  const [qr, setQr] = useState(false)
-
-  async function run(n) {
-    if (!/^\d+$/.test(n) || n === '0') { setState(s => ({ ...s, err: 'Enter a product number.' })); return }
-    setState({ loading: true, err: '', product: null, audit: null, inheritedFrom: null, reclaim: null })
-    try {
-      const [product, auditResult, rc] = await Promise.all([loadProduct(n), loadAuditWithLineage(n), reader().pt.reclaimable(n)])
-      setState({ loading: false, err: '', product, audit: auditResult.audit, inheritedFrom: auditResult.inheritedFrom, reclaim: { ok: rc[0], reason: rc[1] } })
-    } catch (e) {
-      setState({ loading: false, err: /not found/i.test(errMsg(e)) ? `No product #${shortId(n)} exists on ${CHAIN_NAME}.` : errMsg(e), product: null, audit: null, inheritedFrom: null, reclaim: null })
-    }
-  }
-  useEffect(() => { setId(productId || ''); if (productId) run(productId) }, [productId])
-
-  const { product: p, audit: a } = state
-  const [lineage, setLineage] = useState(null)
-  useEffect(() => { setLineage(null); if (p?.parent || p?.children?.length) loadProductLineage(p.id).then(setLineage).catch(() => {}) }, [p?.id, p?.parent, p?.children?.length])
-
-  const parties = []
-  if (p) {
-    parties.push({ addr: p.manufacturer, role: 'Manufacturer', lic: null })
-    const seen = new Set([p.manufacturer.toLowerCase()])
-    for (const h of p.history) {
-      if (h.kind !== KIND.SHIP || seen.has(h.to.toLowerCase())) continue
-      seen.add(h.to.toLowerCase())
-      parties.push({ addr: h.to, role: d.get(h.to)?.role, lic: net.pair(h.from, h.to), from: h.from })
-    }
-  }
-
-  return (
-    <div className="page">
-      <Card>
-        <form className="row" onSubmit={e => { e.preventDefault(); go('/product/' + id.trim()) }}>
-          <div className="grow"><b>Verify a product</b><div className="muted small">Check its chain of custody on {CHAIN_NAME}. No wallet needed.</div></div>
-          <input className="input" style={{ width: 160 }} inputMode="numeric" placeholder="Product #" value={id} onChange={e => setId(e.target.value)} />
-          <Button type="submit" loading={state.loading}>Verify</Button>
-          <ScanButton size="sm" label="Scan" />
-        </form>
-      </Card>
-
-      <div className="stack" style={{ marginTop: 16 }}>
-        {!productId && !state.loading && (
-          <Alert type="info">Type a product number, scan a product's QR code, or <a href="#/products">browse all products</a>.</Alert>
-        )}
-        {state.loading && <div className="card"><Loading>Verifying on the blockchain...</Loading></div>}
-        {state.err && <Alert type="error">{state.err}</Alert>}
-
-        {p && a && (
-          <>
-            <div className={`card verdict ${a.verified || p.status === 4 ? (a.currentlyValid ? 'ok' : 'warn') : p.status === 0 || p.status === 1 ? 'warn' : 'bad'}`}>
-              <div className="verdict-icon">{a.verified || p.status === 4 ? '✓' : p.status === 1 || p.status === 0 ? '...' : '✕'}</div>
-              <div className="verdict-title">
-                {p.status === 4 ? 'Authentic - sold to customer' : a.verified ? 'Authentic - chain verified' : p.status === 3 ? 'Deleted product' : p.status === 2 ? 'Not verified' : 'Not at a retailer yet'}
-              </div>
-              <p className="muted" style={{ marginTop: 6 }}>
-                {a.verified
-                  ? 'This product moved Manufacturer -> Distributor -> Retailer, and every handoff was licensed at the time it happened.'
-                  : a.failReason}
-              </p>
-              {state.inheritedFrom && a.verified && (
-                <p className="muted small" style={{ marginTop: 6 }}>Verified via parent product <a href={`#/product/${state.inheritedFrom}`} className="link">#{shortId(state.inheritedFrom)}</a> (this is a split package).</p>
-              )}
-              {a.verified && !a.currentlyValid && <div style={{ marginTop: 12, textAlign: 'left' }}><Alert type="warning" title="A licence has changed since delivery">{a.currentNote}.</Alert></div>}
-            </div>
-
-            <Card title={p.name} subtitle={`Product #${shortId(p.id)}`} actions={<><StatusPill status={p.status} />{p.status !== 3 && <Button variant="secondary" size="sm" onClick={() => setQr(true)}>QR</Button>}</>}>
-              <div className="stack">
+            {r.valid && details && (
+              <Card title="Product details" subtitle="Off-chain product information from the pallet record">
                 <div className="kv">
-                  <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={p.manufacturer}>{d.name(p.manufacturer)}</CompanyLink></div></div>
-                  <div className="kv-item"><div className="kv-k">Where it is now</div><div className="kv-v">{locationOf(p, null, d.name)}</div></div>
-                  <div className="kv-item"><div className="kv-k">Created</div><div className="kv-v">{fmtDate(p.createdAt)}</div></div>
-                  <div className="kv-item"><div className="kv-k">Quantity</div><div className="kv-v">{p.quantity}</div></div>
-                  {p.batchNumber && <div className="kv-item"><div className="kv-k">Batch</div><div className="kv-v">{p.batchNumber}</div></div>}
-                  {p.packagingLevel && <div className="kv-item"><div className="kv-k">Packaging</div><div className="kv-v">{p.packagingLevel}</div></div>}
-                </div>
-                {p.description && <p className="muted">{p.description}</p>}
-                {state.reclaim?.ok && (
-                  <Alert type="warning" title={p.status === 1 ? 'This shipment cannot be delivered' : 'This product is due to be called back'}>
-                    {state.reclaim.reason.replace(/^[^:]*:\s*/, '').replace(/^./, c => c.toUpperCase())}. {p.status === 1 ? 'It returns to the sender automatically, or the sender can call it back.' : 'The upstream company can call it back.'}
-                  </Alert>
-                )}
-              </div>
-            </Card>
-
-            {(p.parent || p.children?.length > 0) && (
-              <Card title="Packaging lineage" subtitle={p.packagingLevel ? `${p.packagingLevel} - split from product #${shortId(p.parent || 'root')}` : p.parent ? `Split from product #${shortId(p.parent)}` : `${p.children.length} package(s) created from this product`}>
-                <div className="pkg-tree">
-                  {lineage ? [...lineage].reverse().map((item, i) => (
-                    <div key={item.id} className="pkg-node" style={{ paddingLeft: i * 20 }}>
-                      <span className="pkg-connector">{i === 0 ? '' : '└'}</span>
-                      <span className={`pkg-level ${String(item.id) === p.id ? 'pkg-current' : ''}`}>
-                        {item.packagingLevel || 'Package'}
-                      </span>
-                      <a href={`#/product/${item.id}`} className="link"><b>#{shortId(item.id)}</b> {item.name}</a>
-                      <span className="muted small">qty {item.quantity}</span>
-                      {String(item.id) === p.id && <Pill tone="blue">Current</Pill>}
-                    </div>
-                  )) : <span className="muted small">Loading lineage...</span>}
-                  {p.children?.length > 0 && (
-                    <div style={{ marginTop: 4 }}>
-                      {p.children.map(cid => (
-                        <div key={cid} className="pkg-node" style={{ paddingLeft: (lineage?.length || 1) * 20 }}>
-                          <span className="pkg-connector">└</span>
-                          <a href={`#/product/${cid}`} className="link">#{shortId(cid)}</a>
-                        </div>
-                      ))}
+                  {details.ingredients && <div className="kv-item"><div className="kv-k">Ingredients</div><div className="kv-v">{details.ingredients}</div></div>}
+                  {details.storageTemp && <div className="kv-item"><div className="kv-k">Storage temperature</div><div className="kv-v">{details.storageTemp}</div></div>}
+                  {details.expiryDate && <div className="kv-item"><div className="kv-k">Expiry date</div><div className="kv-v">{details.expiryDate}</div></div>}
+                  {details.certifications && <div className="kv-item"><div className="kv-k">Certifications</div><div className="kv-v">{details.certifications}</div></div>}
+                  {details.nutrition && (
+                    <div className="kv-item">
+                      <div className="kv-k">Nutrition facts</div>
+                      <div className="kv-v">
+                        <div>Serving: {details.nutrition.servingSize}</div>
+                        <div>Calories: {details.nutrition.calories} | Protein: {details.nutrition.protein}g | Fat: {details.nutrition.fat}g | Carbs: {details.nutrition.carbs}g</div>
+                        <div>Sodium: {details.nutrition.sodium}mg | Fiber: {details.nutrition.fiber}g | Sugar: {details.nutrition.sugar}g | Cholesterol: {details.nutrition.cholesterol}mg</div>
+                      </div>
                     </div>
                   )}
                 </div>
               </Card>
             )}
-
-            <Card title="Parties" subtitle="Each party and the licence it holds for this product, right now">
-              <div className="stack" style={{ gap: 10 }}>
-                {parties.map(x => (
-                  <div key={x.addr} className="row-between">
-                    <Entity address={x.addr} name={d.get(x.addr)?.company} role={x.role} sub={x.from ? `${x.role} - licensed by ${d.name(x.from)}` : x.role} />
-                    {x.lic ? <CredPill status={x.lic.status} />
-                      : x.from ? <Pill tone="gray" dot>No licence</Pill>
-                      : <Pill tone={net.statusOf(x.addr).state === 'active' ? 'green' : 'red'} dot>{net.statusOf(x.addr).label}</Pill>}
-                  </div>
-                ))}
-              </div>
-            </Card>
-
-            <Card title="Chain of custody" subtitle="Every shipment, return, recall and call-back - with the reason when there is one"><Timeline product={p} /></Card>
           </>
         )}
+
         <p className="footer-note">
           Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> - <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer</a></>}
         </p>
       </div>
-      {qr && p && <QRModal product={p} onClose={() => setQr(false)} />}
     </div>
   )
 }

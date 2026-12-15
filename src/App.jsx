@@ -43,12 +43,11 @@ function Router() {
     case 'app': return import.meta.env.DEV && /^0x[0-9a-fA-F]{40}$/.test(r.arg) ? <DevPreview address={r.arg} /> : <Dashboard />
     case 'products': return <Home />
     case 'product':
-    case 'verify': return <Verify productId={r.arg} />
+    case 'verify': return <Verify />
     case 'companies': return <Companies />
     case 'guide': return <Guide />
     default: return <Home />
   }
-  // V2 verify route handled inside Verify component via hash parsing
 }
 
 function Dashboard() {
@@ -67,7 +66,7 @@ function Dashboard() {
     body = <div className="auth-wrap"><div className="auth-card"><Alert type="error" title="Identity deactivated">The DID for this wallet has been deactivated and can no longer take part in the supply chain.</Alert></div></div>
   } else {
     const Page = DASHBOARD[s.role]
-    body = Page ? <Page /> : <div className="page"><Alert type="error">Unknown role “{s.role}”.</Alert></div>
+    body = Page ? <Page /> : <div className="page"><Alert type="error">Unknown role "{s.role}".</Alert></div>
   }
 
   return (

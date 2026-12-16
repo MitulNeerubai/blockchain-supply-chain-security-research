@@ -3,48 +3,53 @@ import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short } from '../lib/format'
-import { getMultiProof, getProof, levelLabel } from '../lib/merkle'
-import { loadPalletTree, importPalletJSON } from '../lib/v2store'
+import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
+import { loadPalletTree, savePalletTree } from '../lib/v2store'
+import { fetchPlainJSON } from '../lib/ipfs'
 import { useActiveLicensees } from './Licences'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
+
+async function ensureTree(palletId, ipfsCID) {
+  let tree = loadPalletTree(palletId)
+  if (tree) return tree
+  if (!ipfsCID) return null
+  try {
+    const data = await fetchPlainJSON(ipfsCID)
+    if (data) {
+      tree = deserializePallet(data)
+      savePalletTree(palletId, data)
+      return tree
+    }
+  } catch {}
+  return null
+}
 
 export function V2TransferPanel({ role } = {}) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
   const { run, busy } = useTx()
-  const [importErr, setImportErr] = useState('')
   const [transferModal, setTransferModal] = useState(null)
 
   const pallets = useLoad(async () => {
     const allIds = await reader().ptv2.getAllPalletIds()
     if (!allIds.length) return []
     const rows = await Promise.all(allIds.map(id => reader().ptv2.getPallet(id)))
-    return rows
-      .filter(r => r.manufacturer !== ethers.ZeroAddress)
-      .map(normPallet)
-      .filter(p => {
-        const tree = loadPalletTree(p.palletId)
-        if (!tree) return false
-        const myItems = [...(tree.cases || []), ...(tree.boxes || []), ...(tree.units || [])]
-        return myItems.length > 0
-      })
+    const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
+    const result = []
+    for (const p of normed) {
+      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      if (!tree) continue
+      const myItems = [...(tree.cases || []), ...(tree.boxes || []), ...(tree.units || [])]
+      if (myItems.length > 0) result.push(p)
+    }
+    return result
   }, [s.address])
 
-  async function handleImport(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImportErr('')
-    try {
-      await importPalletJSON(file)
-      pallets.reload()
-    } catch (err) { setImportErr(err.message) }
-    e.target.value = ''
-  }
-
   async function transferPallet(pallet, to) {
-    const tree = loadPalletTree(pallet.palletId)
-    if (!tree) { alert('Tree data not found. Import the pallet file first.'); return }
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID)
+    if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
 
     const proof = getProof(tree, pallet.palletId)
     await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.transferItem(
@@ -56,8 +61,9 @@ export function V2TransferPanel({ role } = {}) {
   }
 
   async function batchTransferCases(pallet, caseIds, to) {
-    const tree = loadPalletTree(pallet.palletId)
-    if (!tree) { alert('Tree data not found.'); return }
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID)
+    if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
 
     const mp = getMultiProof(tree, caseIds)
     await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchTransfer(
@@ -71,15 +77,9 @@ export function V2TransferPanel({ role } = {}) {
   return (
     <div className="stack">
       <Card title="Ship products" subtitle="Transfer whole pallets or select individual cases to a licensed partner."
-        actions={<>
-          <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
-            Import pallet <input type="file" accept=".json" onChange={handleImport} hidden />
-          </label>
-          <Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>
-        </>}>
-        {importErr && <Alert type="error">{importErr}</Alert>}
+        actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
-          : !pallets.data?.length ? <Empty icon="📦" title="No pallets with tree data">Import a pallet JSON from the manufacturer, or pallets you created will appear here.</Empty>
+          : !pallets.data?.length ? <Empty icon="📦" title="No pallets available">Pallets you created or received will appear here.</Empty>
           : pallets.data.map(p => (
             <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
               <div className="row-between">

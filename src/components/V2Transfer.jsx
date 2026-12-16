@@ -113,7 +113,7 @@ export function V2TransferPanel({ role } = {}) {
 function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, busy, palletOnly, onClose }) {
   const d = useDirectory()
   const [mode, setMode] = useState('pallet')
-  const [to, setTo] = useState(partners[0]?.address || '')
+  const [to, setTo] = useState(partners[0]?.holder || '')
   const [selectedCases, setSelectedCases] = useState([])
 
   const tree = loadPalletTree(pallet.palletId)
@@ -134,7 +134,7 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
           <label className="field-label">Recipient</label>
           <select className="select" value={to} onChange={e => setTo(e.target.value)}>
             <option value="">Select...</option>
-            {partners.map(p => <option key={p.address} value={p.address}>{d.name(p.address)} ({short(p.address)})</option>)}
+            {partners.map(p => <option key={p.holder} value={p.holder}>{d.name(p.holder)} ({short(p.holder)})</option>)}
           </select>
         </div>
 

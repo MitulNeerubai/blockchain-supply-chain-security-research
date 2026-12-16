@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader, grantIPFSAccess } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
@@ -220,7 +220,7 @@ function PalletCard({ p, s, d, onTransfer }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <HistoryButton palletId={p.palletId} productName={p.productName} />
-          {p.status !== 1 && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
+          {p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases) && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
         </div>
       </div>
     </div>
@@ -291,10 +291,28 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
   const [mode, setMode] = useState('pallet')
   const [to, setTo] = useState(partners[0]?.holder || '')
   const [selectedItems, setSelectedItems] = useState([])
+  const [availableCases, setAvailableCases] = useState(null)
 
   const tree = loadPalletTree(pallet.palletId)
   const cases = tree?.cases || []
-  const boxes = tree?.boxes || []
+
+  useEffect(() => {
+    if (palletOnly || !cases.length) return
+    ;(async () => {
+      const checks = await Promise.all(cases.map(async c => {
+        const [owner, pt] = await Promise.all([
+          reader().ptv2.getItemOwner(c.id),
+          reader().ptv2.getPendingTransfer(c.id),
+        ])
+        const mine = owner === ethers.ZeroAddress
+          ? pallet.isMyPallet
+          : owner.toLowerCase() === me.toLowerCase()
+        const pendingOut = pt.from.toLowerCase() === me.toLowerCase()
+        return { ...c, mine, pendingOut }
+      }))
+      setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
+    })()
+  }, [pallet.palletId])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
 
@@ -303,6 +321,8 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
     if (mode === 'pallet') onTransferPallet(pallet, to)
     else onBatchTransfer(pallet, selectedItems, to)
   }
+
+  const shownCases = availableCases ?? []
 
   return (
     <Modal title={`Transfer - ${pallet.productName}`} onClose={onClose} width={600}>
@@ -318,7 +338,7 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
         {!palletOnly && (
           <div className="row" style={{ gap: 8 }}>
             <Button size="sm" variant={mode === 'pallet' ? 'primary' : 'ghost'} onClick={() => { setMode('pallet'); setSelectedItems([]) }}>Whole pallet</Button>
-            <Button size="sm" variant={mode === 'items' ? 'primary' : 'ghost'} onClick={() => { setMode('items'); setSelectedItems([]) }}>Select items</Button>
+            <Button size="sm" variant={mode === 'items' ? 'primary' : 'ghost'} onClick={() => { setMode('items'); setSelectedItems([]) }}>Select cases</Button>
           </div>
         )}
 
@@ -326,23 +346,19 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
           <p className="muted small">Initiates a transfer of the entire pallet. The recipient must accept it before ownership moves.</p>
         ) : (
           <div>
-            <p className="muted small" style={{ marginBottom: 8 }}>Select cases or boxes to batch-transfer. The recipient must accept each one:</p>
-            <div style={{ maxHeight: 300, overflow: 'auto' }}>
-              {cases.length > 0 && <div className="field-label" style={{ marginBottom: 4, marginTop: 4 }}>Cases</div>}
-              {cases.map((c, i) => (
-                <label key={c.id} className="check" style={{ display: 'flex', gap: 8, padding: '4px 0' }}>
-                  <input type="checkbox" checked={selectedItems.includes(c.id)} onChange={() => toggleItem(c.id)} />
-                  <span>Case {i + 1} <span className="muted small">({short(c.id)})</span></span>
-                </label>
-              ))}
-              {boxes.length > 0 && <div className="field-label" style={{ marginBottom: 4, marginTop: 8 }}>Boxes</div>}
-              {boxes.map((b, i) => (
-                <label key={b.id} className="check" style={{ display: 'flex', gap: 8, padding: '4px 0' }}>
-                  <input type="checkbox" checked={selectedItems.includes(b.id)} onChange={() => toggleItem(b.id)} />
-                  <span>Box {i + 1} <span className="muted small">({short(b.id)})</span></span>
-                </label>
-              ))}
-            </div>
+            <p className="muted small" style={{ marginBottom: 8 }}>Select cases to transfer. The recipient must accept each one:</p>
+            {availableCases === null ? <Loading /> : !shownCases.length ? (
+              <p className="muted small">All cases have already been shipped or are pending transfer.</p>
+            ) : (
+              <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                {shownCases.map((c, i) => (
+                  <label key={c.id} className="check" style={{ display: 'flex', gap: 8, padding: '4px 0' }}>
+                    <input type="checkbox" checked={selectedItems.includes(c.id)} onChange={() => toggleItem(c.id)} />
+                    <span>Case {i + 1} <span className="muted small">({short(c.id)})</span></span>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -353,7 +369,7 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
             loading={!!busy}
             onClick={submit}
           >
-            {mode === 'pallet' ? 'Transfer pallet' : `Transfer ${selectedItems.length} item(s)`}
+            {mode === 'pallet' ? 'Transfer pallet' : `Transfer ${selectedItems.length} case(s)`}
           </Button>
         </div>
       </div>

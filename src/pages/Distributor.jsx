@@ -6,7 +6,7 @@ import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
-import { V2TransferPanel } from '../components/V2Transfer'
+import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
 import { V2ReturnPanel } from '../components/V2Return'
 
 export default function Distributor() {
@@ -29,6 +29,7 @@ export default function Distributor() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'ship', label: 'Ship', icon: '🚚' },
+        { id: 'incoming', label: 'Incoming', icon: '📥' },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'licences', label: 'Licences', icon: '🪪' },
@@ -36,6 +37,7 @@ export default function Distributor() {
       ]} />
 
       {tab === 'ship' && <V2TransferPanel />}
+      {tab === 'incoming' && <V2IncomingPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (
         <div className="stack">

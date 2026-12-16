@@ -231,13 +231,13 @@ export function V2PalletForm({ onCommitted }) {
   )
 }
 
-export function V2PalletList({ address, onLoaded }) {
+export function V2PalletList({ address, onLoaded, refreshKey }) {
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
     const rows = await Promise.all(ids.map(id => reader().ptv2.getPallet(id)))
     return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
-  }, [address])
+  }, [address, refreshKey])
 
   useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
 

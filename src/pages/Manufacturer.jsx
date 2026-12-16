@@ -7,7 +7,7 @@ import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicen
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2PalletForm, V2PalletList } from '../components/V2PalletForm'
-import { V2TransferPanel } from '../components/V2Transfer'
+import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
 import { V2RecallPanel } from '../components/V2Return'
 
 export default function Manufacturer() {
@@ -18,6 +18,8 @@ export default function Manufacturer() {
   const { run, busy } = useTx()
   const [tab, setTab] = useState('products')
   const [palletCount, setPalletCount] = useState(0)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const refresh = () => setRefreshKey(k => k + 1)
 
   const facts = {
     loading: standing.loading || partners.loading,
@@ -39,6 +41,7 @@ export default function Manufacturer() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'products', label: 'Products', icon: '📦' },
         { id: 'ship', label: 'Ship', icon: '🚚' },
+        { id: 'incoming', label: 'Incoming', icon: '📥' },
         { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'returns', label: 'Returns / Recall', icon: '↩' },
@@ -47,14 +50,15 @@ export default function Manufacturer() {
 
       {tab === 'products' && (
         <div className="stack">
-          <V2PalletForm onCommitted={() => setPalletCount(c => c + 1)} />
-          <Card title="Your pallets" actions={<Button variant="ghost" size="sm" onClick={() => {}}>Refresh</Button>}>
-            <V2PalletList address={s.address} onLoaded={setPalletCount} />
+          <V2PalletForm onCommitted={() => { setPalletCount(c => c + 1); refresh() }} />
+          <Card title="Your pallets" actions={<Button variant="ghost" size="sm" onClick={refresh}>Refresh</Button>}>
+            <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} />
           </Card>
         </div>
       )}
 
       {tab === 'ship' && <V2TransferPanel role="MF" />}
+      {tab === 'incoming' && <V2IncomingPanel />}
       {tab === 'returns' && <V2RecallPanel />}
 
       {tab === 'licences' && (

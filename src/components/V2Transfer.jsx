@@ -52,20 +52,6 @@ export function V2TransferPanel({ role } = {}) {
     return result
   }, [s.address])
 
-  const incoming = useLoad(async () => {
-    const ids = await reader().ptv2.getPendingTransferIds()
-    if (!ids.length) return []
-    const result = []
-    for (const id of ids) {
-      const pt = await reader().ptv2.getPendingTransfer(id)
-      if (pt.to.toLowerCase() !== s.address.toLowerCase()) continue
-      let pallet
-      try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { continue }
-      result.push({ itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber })
-    }
-    return result
-  }, [s.address])
-
   async function transferPallet(pallet, to) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID)
@@ -76,7 +62,7 @@ export function V2TransferPanel({ role } = {}) {
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`,
-      onDone: () => { setTransferModal(null); pallets.reload(); incoming.reload() },
+      onDone: () => { setTransferModal(null); pallets.reload() },
     })
   }
 
@@ -90,48 +76,12 @@ export function V2TransferPanel({ role } = {}) {
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
     ), {
       success: `${caseIds.length} case(s) transfer initiated to ${d.name(to)}.`,
-      onDone: () => { setTransferModal(null); pallets.reload(); incoming.reload() },
-    })
-  }
-
-  async function acceptIncoming(itemId) {
-    await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptTransfer(itemId), {
-      success: 'Transfer accepted.',
-      onDone: () => { pallets.reload(); incoming.reload() },
-    })
-  }
-
-  async function cancelIncoming(itemId) {
-    await run('v2cancel:' + itemId.slice(0, 10), () => s.write.ptv2.cancelTransfer(itemId), {
-      success: 'Transfer cancelled.',
-      onDone: () => { pallets.reload(); incoming.reload() },
+      onDone: () => { setTransferModal(null); pallets.reload() },
     })
   }
 
   return (
     <div className="stack">
-      {/* Incoming transfers */}
-      <Card title="Incoming transfers" subtitle="Shipments waiting for you to accept."
-        actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
-        {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
-          : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
-          : incoming.data.map(t => (
-            <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
-                  <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
-                  <div className="muted small">ID: {short(t.itemId)}</div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
-                </div>
-              </div>
-            </div>
-          ))}
-      </Card>
-
-      {/* Ship products */}
       <Card title="Ship products" subtitle="Initiate transfer of pallets or cases to a licensed partner."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
@@ -248,6 +198,57 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
         </div>
       </div>
     </Modal>
+  )
+}
+
+export function V2IncomingPanel() {
+  const s = useSession()
+  const d = useDirectory()
+  const { run, busy } = useTx()
+
+  const incoming = useLoad(async () => {
+    const ids = await reader().ptv2.getPendingTransferIds()
+    if (!ids.length) return []
+    const result = []
+    for (const id of ids) {
+      const pt = await reader().ptv2.getPendingTransfer(id)
+      if (pt.to.toLowerCase() !== s.address.toLowerCase()) continue
+      let pallet
+      try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { continue }
+      result.push({ itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber })
+    }
+    return result
+  }, [s.address])
+
+  async function acceptIncoming(itemId) {
+    await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptTransfer(itemId), {
+      success: 'Transfer accepted.',
+      onDone: () => incoming.reload(),
+    })
+  }
+
+  return (
+    <div className="stack">
+      <Card title="Incoming transfers" subtitle="Shipments waiting for you to accept."
+        actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
+        {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
+          : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
+          : incoming.data.map(t => (
+            <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+              <div className="row-between">
+                <div>
+                  <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
+                  <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
+                  <div className="muted small">ID: {short(t.itemId)}</div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
+                </div>
+              </div>
+            </div>
+          ))}
+      </Card>
+    </div>
   )
 }
 

@@ -261,8 +261,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
   const { run, busy } = useTx()
   const [hidden, setHidden] = useState(() => getHiddenPallets())
   const [deleteTarget, setDeleteTarget] = useState(null)
-  const [shipTarget, setShipTarget] = useState(null)
-  const [shipTo, setShipTo] = useState('')
+  const [shipTos, setShipTos] = useState({})
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
@@ -293,7 +292,9 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     setDeleteTarget(null)
   }
 
-  async function shipPallet(pallet, to) {
+  async function shipPallet(pallet) {
+    const to = shipTos[pallet.palletId]
+    if (!to) return
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
@@ -309,7 +310,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: () => { setShipTarget(null); setShipTo(''); pallets.reload() },
+      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload() },
     })
   }
 
@@ -362,18 +363,16 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
-                {isMe && p.status !== 1 && <Button size="sm" onClick={() => { setShipTarget(shipTarget === p.palletId ? null : p.palletId); setShipTo(partners.data?.[0]?.holder || '') }}>Ship to DT</Button>}
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
-            {shipTarget === p.palletId && (
+            {isMe && p.status !== 1 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
-                <select className="select" style={{ flex: 1 }} value={shipTo} onChange={e => setShipTo(e.target.value)}>
-                  <option value="">Select distributor...</option>
+                <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
+                  <option value="">Ship to distributor...</option>
                   {(partners.data || []).map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
                 </select>
-                <Button size="sm" disabled={!shipTo || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => shipPallet(p, shipTo)}>Ship</Button>
-                <Button size="sm" variant="ghost" onClick={() => setShipTarget(null)}>Cancel</Button>
+                <Button size="sm" variant="primary" disabled={!shipTos[p.palletId] || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => shipPallet(p)}>Ship &rarr;</Button>
               </div>
             )}
           </div>

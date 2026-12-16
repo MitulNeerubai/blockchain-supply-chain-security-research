@@ -108,6 +108,7 @@ export function V2PalletForm({ onCommitted }) {
           setForm(DEFAULT_FORM)
           setSubmitted(false)
           setShowDetails(false)
+          setShowForm(false)
           onCommitted?.()
         },
       })

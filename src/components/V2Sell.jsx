@@ -25,7 +25,7 @@ export function V2SellPanel() {
     await Promise.all(normed.map(async p => {
       const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
       if (owner.toLowerCase() === s.address.toLowerCase()) {
-        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
         if (tree) {
           p.totalUnits = (tree.units || []).length
           p.expiryDate = tree.productDetails?.expiryDate || null
@@ -33,7 +33,7 @@ export function V2SellPanel() {
         }
         return
       }
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) return
       const cases = tree.cases || []
       const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)))
@@ -100,7 +100,7 @@ export function V2SoldPanel() {
     const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
     const result = []
     for (const p of normed) {
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) continue
       const units = tree.units || []
       const infos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id)))

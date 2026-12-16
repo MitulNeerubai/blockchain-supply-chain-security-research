@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { loadRequestsFor } from '../lib/chain'
+import { useEffect, useState } from 'react'
+import { loadRequestsFor, reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
 import { Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
@@ -9,12 +9,32 @@ import DashFrame from '../components/DashFrame'
 import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
 import { V2ReturnPanel } from '../components/V2Return'
 
+function usePendingIncomingCount(address) {
+  return useLoad(async () => {
+    const ids = await reader().ptv2.getPendingTransferIds()
+    if (!ids.length) return 0
+    const checks = await Promise.all(ids.map(async id => {
+      const pt = await reader().ptv2.getPendingTransfer(id)
+      return pt.to.toLowerCase() === address.toLowerCase()
+    }))
+    return checks.filter(Boolean).length
+  }, [address])
+}
+
 export default function Distributor() {
   const s = useSession()
   const standing = useStanding()
   const partners = useActiveLicensees()
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
-  const [tab, setTab] = useState('ship')
+  const pendingIncoming = usePendingIncomingCount(s.address)
+  const inCount = pendingIncoming.data || 0
+  const [tab, setTab] = useState(null)
+
+  useEffect(() => {
+    if (tab === null && !pendingIncoming.loading) {
+      setTab(inCount > 0 ? 'incoming' : 'ship')
+    }
+  }, [pendingIncoming.loading])
 
   const facts = {
     loading: standing.loading || partners.loading,
@@ -27,16 +47,16 @@ export default function Distributor() {
       <PageHead session={s} title={s.company} />
       <LicenceStrip standing={standing} />
 
-      <Tabs value={tab} onChange={setTab} tabs={[
+      <Tabs value={tab || 'ship'} onChange={setTab} tabs={[
         { id: 'ship', label: 'Ship', icon: '🚚' },
-        { id: 'incoming', label: 'Incoming', icon: '📥' },
+        { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
-      {tab === 'ship' && <V2TransferPanel />}
+      {(tab || 'ship') === 'ship' && <V2TransferPanel />}
       {tab === 'incoming' && <V2IncomingPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (

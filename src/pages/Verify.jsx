@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { EXPLORER, CHAIN_NAME, reader } from '../lib/chain'
-import { useDirectory } from '../lib/app'
+import { EXPLORER, CHAIN_NAME, reader, loadMyDEK } from '../lib/chain'
+import { useDirectory, useWallet } from '../lib/app'
 import { errMsg, fmtDate, short } from '../lib/format'
 import { getProof, levelLabel, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, importPalletJSON, savePalletTree } from '../lib/v2store'
-import { fetchPlainJSON, IPFS_GATEWAY } from '../lib/ipfs'
+import { fetchPlainJSON, fetchHybridDecryptedJSON, IPFS_GATEWAY } from '../lib/ipfs'
 import { Alert, Button, Card, CompanyLink, Loading } from '../components/ui'
 import { ScanButton } from '../components/QRScanner'
 
@@ -51,32 +51,68 @@ function VerifyLanding() {
   )
 }
 
+function parsePointer(ipfsCID) {
+  if (!ipfsCID) return null
+  try {
+    const o = JSON.parse(ipfsCID)
+    if (o && o.cid && o.v === 2) return o
+  } catch {}
+  return null
+}
+
 function VerifyV2({ palletId, itemId }) {
   const d = useDirectory()
+  const w = useWallet()
+  const signer = w?.session?.signer || null
   const [state, setState] = useState({ loading: true, err: '', result: null })
   const [importErr, setImportErr] = useState('')
   const [details, setDetails] = useState(null)
+  const [encrypted, setEncrypted] = useState(false)
 
   async function verify() {
     setState({ loading: true, err: '', result: null })
     setDetails(null)
+    setEncrypted(false)
     try {
       let tree = loadPalletTree(palletId)
 
       if (!tree) {
         const pallet = await reader().ptv2.getPallet(palletId)
         if (pallet.manufacturer !== '0x0000000000000000000000000000000000000000' && pallet.ipfsCID) {
-          try {
-            const data = await fetchPlainJSON(pallet.ipfsCID)
-            tree = deserializePallet(data)
-            savePalletTree(palletId, data)
-          } catch (err) {
-            console.warn('IPFS fetch failed:', err)
+          const ptr = parsePointer(pallet.ipfsCID)
+          if (ptr) {
+            if (signer) {
+              try {
+                const dek = await loadMyDEK(signer, ptr.cid)
+                if (dek) {
+                  const data = await fetchHybridDecryptedJSON(dek, ptr)
+                  tree = deserializePallet(data)
+                  savePalletTree(palletId, data)
+                }
+              } catch (err) {
+                console.warn('IPFS decrypt failed:', err)
+              }
+            }
+            if (!tree) setEncrypted(true)
+          } else {
+            try {
+              const data = await fetchPlainJSON(pallet.ipfsCID)
+              tree = deserializePallet(data)
+              savePalletTree(palletId, data)
+            } catch (err) {
+              console.warn('IPFS fetch failed:', err)
+            }
           }
         }
       }
 
-      if (!tree) { setState({ loading: false, err: 'Pallet tree data not found. No IPFS record available. Import the pallet JSON file to verify.', result: null }); return }
+      if (!tree) {
+        const msg = encrypted
+          ? 'Product data is encrypted on IPFS. Connect a supply chain wallet to decrypt, or import the pallet JSON file.'
+          : 'Pallet tree data not found. Import the pallet JSON file to verify.'
+        setState({ loading: false, err: msg, result: null })
+        return
+      }
 
       if (tree.productDetails) setDetails(tree.productDetails)
 
@@ -95,7 +131,7 @@ function VerifyV2({ palletId, itemId }) {
     }
   }
 
-  useEffect(() => { verify() }, [palletId, itemId])
+  useEffect(() => { verify() }, [palletId, itemId, signer])
 
   async function handleImport(e) {
     const file = e.target.files?.[0]
@@ -124,14 +160,15 @@ function VerifyV2({ palletId, itemId }) {
         {state.loading && <div className="card"><Loading>Verifying on-chain...</Loading></div>}
         {state.err && (
           <div>
-            <Alert type="error">{state.err}</Alert>
-            {state.err.includes('Import') && (
-              <div style={{ marginTop: 8 }}>
-                <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
-                  Import pallet JSON <input type="file" accept=".json" onChange={handleImport} hidden />
-                </label>
-              </div>
-            )}
+            <Alert type={encrypted ? 'warning' : 'error'}>{state.err}</Alert>
+            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+              {encrypted && !signer && (
+                <Button size="sm" onClick={() => w.connect().catch(() => {})}>Connect wallet to decrypt</Button>
+              )}
+              <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
+                Import pallet JSON <input type="file" accept=".json" onChange={handleImport} hidden />
+              </label>
+            </div>
           </div>
         )}
         {importErr && <Alert type="error">{importErr}</Alert>}

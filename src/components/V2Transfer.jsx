@@ -1,29 +1,55 @@
 import { useState } from 'react'
 import { ethers } from 'ethers'
-import { reader } from '../lib/chain'
+import { reader, grantIPFSAccess } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short } from '../lib/format'
 import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, savePalletTree } from '../lib/v2store'
-import { fetchPlainJSON } from '../lib/ipfs'
+import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
+import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { HistoryButton } from './V2History'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
-export async function ensureTree(palletId, ipfsCID) {
+function parseIpfsPointer(ipfsCID) {
+  if (!ipfsCID) return null
+  try {
+    const o = JSON.parse(ipfsCID)
+    if (o && o.cid && o.v === 2) return { cid: o.cid, iv: o.iv, sha: o.sha, v: 2 }
+  } catch {}
+  return null
+}
+
+export async function ensureTree(palletId, ipfsCID, signer) {
   let tree = loadPalletTree(palletId)
   if (tree) return tree
   if (!ipfsCID) return null
   try {
-    const data = await fetchPlainJSON(ipfsCID)
+    const ptr = parseIpfsPointer(ipfsCID)
+    let data
+    if (ptr) {
+      if (!signer) return null
+      const dek = await loadMyDEK(signer, ptr.cid)
+      if (!dek) {
+        console.warn('No decryption key found for CID', ptr.cid, '- key may not have been granted yet')
+        return null
+      }
+      data = await fetchHybridDecryptedJSON(dek, ptr)
+    } else {
+      data = await fetchPlainJSON(ipfsCID)
+    }
     if (data) {
       tree = deserializePallet(data)
       savePalletTree(palletId, data)
       return tree
     }
-  } catch {}
+  } catch (err) {
+    console.warn('ensureTree failed for', palletId, err)
+  }
   return null
 }
+
+export { parseIpfsPointer }
 
 export function V2TransferPanel({ role } = {}) {
   const s = useSession()
@@ -53,7 +79,7 @@ export function V2TransferPanel({ role } = {}) {
       if (isPendingToMe && !isMyPallet) continue
 
       if (!isMyPallet) {
-        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
         if (!tree) continue
         const cases = tree.cases || []
         const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
@@ -67,7 +93,7 @@ export function V2TransferPanel({ role } = {}) {
       p.isMyPallet = isMyPallet
 
       if (isMyPallet) {
-        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
         const cases = tree?.cases || []
         if (cases.length) {
           const [owners, pendings] = await Promise.all([
@@ -84,7 +110,7 @@ export function V2TransferPanel({ role } = {}) {
       }
 
       p.expiryDate = null
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (tree?.productDetails?.expiryDate) p.expiryDate = tree.productDetails.expiryDate
 
       result.push(p)
@@ -94,26 +120,40 @@ export function V2TransferPanel({ role } = {}) {
 
   async function transferPallet(pallet, to) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
-    const tree = await ensureTree(pallet.palletId, p.ipfsCID)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
+    const ptr = parseIpfsPointer(p.ipfsCID)
+    let keyGranted = false
+    if (ptr) {
+      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
+      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+    }
     const proof = getProof(tree, pallet.palletId)
     await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
-      success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`,
+      success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
+        + (ptr && !keyGranted ? ' (Warning: could not share decryption key - recipient may not see product details)' : ''),
       onDone: () => { setTransferModal(null); pallets.reload() },
     })
   }
 
   async function batchTransferItems(pallet, itemIds, to) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
-    const tree = await ensureTree(pallet.palletId, p.ipfsCID)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
+    const ptr = parseIpfsPointer(p.ipfsCID)
+    let keyGranted = false
+    if (ptr) {
+      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
+      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+    }
     const mp = getMultiProof(tree, itemIds)
     await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
     ), {
-      success: `${itemIds.length} item(s) transfer initiated to ${d.name(to)}.`,
+      success: `${itemIds.length} item(s) transfer initiated to ${d.name(to)}.`
+        + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
       onDone: () => { setTransferModal(null); pallets.reload() },
     })
   }

@@ -10,6 +10,7 @@ import { Alert, Button, CompanyLink, Entity, Loading, Modal } from './ui'
 const LEVEL_NAMES = ['Pallet', 'Case', 'Box', 'Unit']
 
 export function V2HistoryModal({ palletId, productName, onClose }) {
+  const s = useSession()
   const d = useDirectory()
   const [tab, setTab] = useState('chain')
   const [events, setEvents] = useState(null)
@@ -23,7 +24,7 @@ export function V2HistoryModal({ palletId, productName, onClose }) {
       setChain(buildChain(evts, d))
     }).catch(e => setError(e.message || 'Failed to load history'))
 
-    loadDetails(palletId).then(setDetails).catch(() => {})
+    loadDetails(palletId, s.signer).then(setDetails).catch(() => {})
   }, [palletId])
 
   return (
@@ -191,9 +192,9 @@ function DetailsView({ details }) {
   )
 }
 
-async function loadDetails(palletId) {
+async function loadDetails(palletId, signer) {
   const p = await reader().ptv2.getPallet(palletId)
-  const tree = await ensureTree(palletId, p.ipfsCID)
+  const tree = await ensureTree(palletId, p.ipfsCID, signer)
   return tree?.productDetails || null
 }
 

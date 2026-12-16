@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
-import { reader } from '../lib/chain'
+import { reader, storeOwnWrappedKey } from '../lib/chain'
 import { useSession, useTx, useLoad } from '../lib/app'
 import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, exportPalletJSON, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
-import { uploadPlainJSON } from '../lib/ipfs'
+import { uploadHybridJSON } from '../lib/ipfs'
 import { short } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { ensureTree } from './V2Transfer'
@@ -92,8 +92,14 @@ export function V2PalletForm({ onCommitted }) {
 
       const ipfsData = serializePallet(pallet)
       let ipfsCID = ''
+      let pendingDEK = null
+      let pendingCID = null
       try {
-        ipfsCID = await uploadPlainJSON(s.signer, ipfsData)
+        const ref = await uploadHybridJSON(s.signer, ipfsData)
+        const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2 }
+        ipfsCID = JSON.stringify(ptrObj)
+        pendingDEK = ref.dek
+        pendingCID = ref.cid
       } catch (err) {
         console.warn('IPFS upload failed, committing without CID:', err)
       }
@@ -104,8 +110,12 @@ export function V2PalletForm({ onCommitted }) {
         pallet.numCases, pallet.numBoxes, pallet.numUnits,
         pallet.productName, pallet.batchNumber, ipfsCID
       ), {
-        success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', tree on IPFS' : ''}).`,
-        onDone: () => {
+        success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', encrypted tree on IPFS' : ''}).`,
+        onDone: async () => {
+          if (pendingDEK && pendingCID) {
+            try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
+            catch (e) { console.warn('Could not store wrapped key:', e) }
+          }
           savePalletTree(pallet.palletId, pallet)
           setLastPallet(pallet)
           setForm(DEFAULT_FORM)
@@ -235,6 +245,7 @@ export function V2PalletForm({ onCommitted }) {
 }
 
 export function V2PalletList({ address, onLoaded, refreshKey }) {
+  const s = useSession()
   const d = useDirectory()
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
@@ -247,7 +258,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
       p.status = Number(status.status)
       p.holder = status.holder
       p.pendingTo = status.pendingTo
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       p.expiryDate = tree?.productDetails?.expiryDate || null
       result.push(p)
     }
@@ -326,6 +337,7 @@ function normPallet(p) {
     manufacturer: p.manufacturer,
     productName: p.productName,
     batchNumber: p.batchNumber,
+    ipfsCID: p.ipfsCID,
     numCases: Number(p.numCases),
     numBoxes: Number(p.numBoxes),
     numUnits: Number(p.numUnits),

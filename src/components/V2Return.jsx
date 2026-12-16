@@ -22,7 +22,7 @@ export function V2ReturnPanel() {
     for (const p of rows) {
       if (p.manufacturer === ethers.ZeroAddress) continue
       if (p.manufacturer.toLowerCase() === s.address.toLowerCase()) continue
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
@@ -147,7 +147,7 @@ export function V2ReturnPanel() {
           busy={busy}
           onReturn={async (item, to, reason) => {
             const p = await reader().ptv2.getPallet(item.palletId)
-            const tree = await ensureTree(item.palletId, p.ipfsCID)
+            const tree = await ensureTree(item.palletId, p.ipfsCID, s.signer)
             if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
             const proof = getProof(tree, item.itemId)
             await run('v2return:' + item.itemId.slice(0, 10), () => s.write.ptv2.requestReturn(
@@ -178,7 +178,7 @@ export function V2RecallPanel() {
     for (let i = 0; i < rows.length; i++) {
       const p = rows[i]
       const palletId = palletIds[i]
-      const tree = await ensureTree(palletId, p.ipfsCID)
+      const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.getItemOwner(palletId)
@@ -260,7 +260,7 @@ export function V2RecallPanel() {
           busy={busy}
           onRecall={async (item, reason) => {
             const p = await reader().ptv2.getPallet(item.palletId)
-            const tree = await ensureTree(item.palletId, p.ipfsCID)
+            const tree = await ensureTree(item.palletId, p.ipfsCID, s.signer)
             if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
             const proof = getProof(tree, item.itemId)
             await run('v2recall:' + item.itemId.slice(0, 10), () => s.write.ptv2.recallItem(

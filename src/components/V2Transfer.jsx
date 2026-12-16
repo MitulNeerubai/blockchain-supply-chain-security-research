@@ -8,7 +8,7 @@ import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
-import { HistoryButton } from './V2History'
+import { HistoryButton, VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
@@ -190,7 +190,7 @@ export function V2TransferPanel({ role } = {}) {
   )
 }
 
-function MfGroup({ address, d, children }) {
+export function MfGroup({ address, d, children }) {
   return (
     <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
       <div className="muted small" style={{ fontWeight: 600, marginBottom: 8 }}>From: {d.name(address)}</div>
@@ -218,6 +218,7 @@ function PalletCard({ p, s, d, onTransfer }) {
           </div>
         </div>
         <div className="row" style={{ gap: 6 }}>
+          <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <HistoryButton palletId={p.palletId} productName={p.productName} />
           {p.status !== 1 && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
         </div>
@@ -226,12 +227,22 @@ function PalletCard({ p, s, d, onTransfer }) {
   )
 }
 
-function groupByMf(pallets) {
+export function groupByMf(pallets) {
   const m = new Map()
   for (const p of pallets) {
     const k = p.manufacturer.toLowerCase()
     if (!m.has(k)) m.set(k, [])
     m.get(k).push(p)
+  }
+  return [...m.entries()]
+}
+
+export function groupByFrom(items) {
+  const m = new Map()
+  for (const item of items) {
+    const k = item.from.toLowerCase()
+    if (!m.has(k)) m.set(k, [])
+    m.get(k).push(item)
   }
   return [...m.entries()]
 }
@@ -363,7 +374,7 @@ export function V2IncomingPanel() {
       if (pt.to.toLowerCase() !== s.address.toLowerCase()) return null
       let pallet
       try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { return null }
-      return { itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber }
+      return { itemId: id, from: pt.from, manufacturer: pallet.manufacturer, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber }
     }))
     return checks.filter(Boolean)
   }, [s.address])
@@ -375,27 +386,38 @@ export function V2IncomingPanel() {
     })
   }
 
+  const grouped = incoming.data ? groupByFrom(incoming.data) : null
+
+  function renderItem(t) {
+    return (
+      <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+        <div className="row-between">
+          <div>
+            <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
+            <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
+            <div className="muted small">ID: {short(t.itemId)}</div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <VerifyChainButton palletId={t.palletId} productName={t.productName} />
+            <HistoryButton palletId={t.palletId} productName={t.productName} />
+            <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="stack">
       <Card title="Incoming transfers" subtitle="Shipments waiting for you to accept."
         actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
         {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
           : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
-          : incoming.data.map(t => (
-            <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
-                  <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
-                  <div className="muted small">ID: {short(t.itemId)}</div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <HistoryButton palletId={t.palletId} productName={t.productName} />
-                  <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
-                </div>
-              </div>
-            </div>
-          ))}
+          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+            <MfGroup key={addr} address={addr} d={d}>
+              {items.map(renderItem)}
+            </MfGroup>
+          )) : incoming.data.map(renderItem)}
       </Card>
     </div>
   )

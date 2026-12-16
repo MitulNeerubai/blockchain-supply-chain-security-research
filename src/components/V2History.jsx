@@ -9,10 +9,10 @@ import { Alert, Button, CompanyLink, Entity, Loading, Modal } from './ui'
 
 const LEVEL_NAMES = ['Pallet', 'Case', 'Box', 'Unit']
 
-export function V2HistoryModal({ palletId, productName, onClose }) {
+export function V2HistoryModal({ palletId, productName, initialTab, onClose }) {
   const s = useSession()
   const d = useDirectory()
-  const [tab, setTab] = useState('chain')
+  const [tab, setTab] = useState(initialTab || 'chain')
   const [events, setEvents] = useState(null)
   const [chain, setChain] = useState(null)
   const [details, setDetails] = useState(null)
@@ -257,6 +257,16 @@ export function HistoryButton({ palletId, productName }) {
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>History</Button>
       {open && <V2HistoryModal palletId={palletId} productName={productName} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+export function VerifyChainButton({ palletId, productName }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Verify Chain</Button>
+      {open && <V2HistoryModal palletId={palletId} productName={productName} initialTab="chain" onClose={() => setOpen(false)} />}
     </>
   )
 }

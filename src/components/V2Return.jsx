@@ -4,8 +4,8 @@ import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, fmtDate } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
-import { ensureTree } from './V2Transfer'
-import { HistoryButton } from './V2History'
+import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
+import { HistoryButton, VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
 
 export function V2ReturnPanel() {
@@ -77,6 +77,26 @@ export function V2ReturnPanel() {
 
   const reloadAll = () => { ownedItems.reload(); incoming.reload(); outgoing.reload() }
 
+  const ownedGrouped = ownedItems.data ? groupByMf(ownedItems.data) : null
+
+  function renderOwnedItem(item) {
+    return (
+      <div key={item.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+        <div className="row-between">
+          <div>
+            <b>{item.productName}</b> <span className="muted small">{item.label}</span>
+            <div className="muted small">From: {d.name(item.manufacturer)} - ID: {short(item.itemId)}</div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <VerifyChainButton palletId={item.palletId} productName={item.productName} />
+            <HistoryButton palletId={item.palletId} productName={item.productName} />
+            <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="stack">
       {(incoming.data?.length > 0) && (
@@ -90,11 +110,14 @@ export function V2ReturnPanel() {
                   <div className="muted small">Reason: {req.reason}</div>
                   <div className="muted small">ID: {short(req.itemId)}</div>
                 </div>
-                <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
-                  run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
-                    success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
-                  })
-                }}>Accept</Button>
+                <div className="row" style={{ gap: 6 }}>
+                  <VerifyChainButton palletId={req.palletId} productName={req.productName} />
+                  <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
+                    run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
+                      success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
+                    })
+                  }}>Accept</Button>
+                </div>
               </div>
             </div>
           ))}
@@ -126,20 +149,11 @@ export function V2ReturnPanel() {
         actions={<Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>}>
         {ownedItems.loading ? <Loading /> : ownedItems.error ? <Alert type="error">{ownedItems.error}</Alert>
           : !ownedItems.data?.length ? <Empty icon="📦" title="No items to return">Items transferred to you will appear here.</Empty>
-          : ownedItems.data.map(item => (
-            <div key={item.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{item.productName}</b> <span className="muted small">{item.label}</span>
-                  <div className="muted small">From: {d.name(item.manufacturer)} - ID: {short(item.itemId)}</div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <HistoryButton palletId={item.palletId} productName={item.productName} />
-                  <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
-                </div>
-              </div>
-            </div>
-          ))}
+          : ownedGrouped.length > 1 ? ownedGrouped.map(([addr, items]) => (
+            <MfGroup key={addr} address={addr} d={d}>
+              {items.map(renderOwnedItem)}
+            </MfGroup>
+          )) : ownedItems.data.map(renderOwnedItem)}
       </Card>
       {returnModal && (
         <ReturnModal
@@ -247,6 +261,7 @@ export function V2RecallPanel() {
                   <div className="muted small">Held by: {d.name(item.currentOwner)} - ID: {short(item.itemId)}</div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
+                  <VerifyChainButton palletId={item.palletId} productName={item.productName} />
                   <HistoryButton palletId={item.palletId} productName={item.productName} />
                   <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
                 </div>

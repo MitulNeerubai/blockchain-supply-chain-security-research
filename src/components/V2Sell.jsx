@@ -5,8 +5,8 @@ import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short } from '../lib/format'
 import { getProof } from '../lib/merkle'
 import { loadPalletTree } from '../lib/v2store'
-import { ensureTree } from './V2Transfer'
-import { HistoryButton } from './V2History'
+import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
+import { HistoryButton, VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
 export function V2SellPanel() {
@@ -55,34 +55,43 @@ export function V2SellPanel() {
     ), { success: 'Unit marked as sold.' })
   }
 
+  const grouped = pallets.data ? groupByMf(pallets.data) : null
+
+  function renderPallet(p) {
+    const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
+    return (
+      <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+        <div className="row-between">
+          <div>
+            <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+            <div className="muted small">{p.totalUnits} units - by {d.name(p.manufacturer)}</div>
+            {p.expiryDate && (
+              <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
+                {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
+              </span>
+            )}
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+            <HistoryButton palletId={p.palletId} productName={p.productName} />
+            <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="stack">
       <Card title="Sell products" subtitle="Mark individual units as sold to customers. Duplicate sales are flagged on-chain."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !pallets.data?.length ? <Empty icon="🏪" title="No unsold units">All units have been sold, or no pallet data is available.</Empty>
-          : pallets.data.map(p => {
-            const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
-            return (
-              <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-                <div className="row-between">
-                  <div>
-                    <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
-                    <div className="muted small">{p.totalUnits} units - by {d.name(p.manufacturer)}</div>
-                    {p.expiryDate && (
-                      <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
-                        {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
-                      </span>
-                    )}
-                  </div>
-                  <div className="row" style={{ gap: 6 }}>
-                    <HistoryButton palletId={p.palletId} productName={p.productName} />
-                    <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+            <MfGroup key={addr} address={addr} d={d}>
+              {items.map(renderPallet)}
+            </MfGroup>
+          )) : pallets.data.map(renderPallet)}
       </Card>
       {sellModal && <SellModal pallet={sellModal} onSell={markSold} busy={busy} onClose={() => setSellModal(null)} onDone={pallets.reload} />}
     </div>
@@ -115,32 +124,45 @@ export function V2SoldPanel() {
     return result
   }, [s.address])
 
+  const grouped = sold.data ? groupByMf(sold.data) : null
+
+  function renderSoldPallet(p) {
+    return (
+      <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+        <div className="row-between">
+          <div><b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span></div>
+          <div className="row" style={{ gap: 6 }}>
+            <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+            <HistoryButton palletId={p.palletId} productName={p.productName} />
+          </div>
+        </div>
+        <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
+        {p.soldUnits.map((u, i) => (
+          <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+            <div>
+              <span className="small">Unit {i + 1}</span>
+              <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
+            </div>
+            <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
+              {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
+            </span>
+          </div>
+        ))}
+      </div>
+    )
+  }
+
   return (
     <div className="stack">
       <Card title="Sold items" subtitle="Units that have been marked as sold on-chain."
         actions={<Button variant="ghost" size="sm" onClick={sold.reload}>Refresh</Button>}>
         {sold.loading ? <Loading /> : sold.error ? <Alert type="error">{sold.error}</Alert>
           : !sold.data?.length ? <Empty icon="✅" title="No sold items yet">Sold units will appear here after you mark them.</Empty>
-          : sold.data.map(p => (
-            <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div><b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span></div>
-                <HistoryButton palletId={p.palletId} productName={p.productName} />
-              </div>
-              <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
-              {p.soldUnits.map((u, i) => (
-                <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div>
-                    <span className="small">Unit {i + 1}</span>
-                    <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
-                  </div>
-                  <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
-                    {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
+          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+            <MfGroup key={addr} address={addr} d={d}>
+              {items.map(renderSoldPallet)}
+            </MfGroup>
+          )) : sold.data.map(renderSoldPallet)}
       </Card>
     </div>
   )

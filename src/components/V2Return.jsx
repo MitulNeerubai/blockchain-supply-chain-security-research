@@ -3,15 +3,30 @@ import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, fmtDate } from '../lib/format'
-import { getProof, levelLabel } from '../lib/merkle'
-import { loadPalletTree, importPalletJSON } from '../lib/v2store'
+import { getProof, levelLabel, deserializePallet } from '../lib/merkle'
+import { loadPalletTree, savePalletTree } from '../lib/v2store'
+import { fetchPlainJSON } from '../lib/ipfs'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
+
+async function ensureTree(palletId, ipfsCID) {
+  let tree = loadPalletTree(palletId)
+  if (tree) return tree
+  if (!ipfsCID) return null
+  try {
+    const data = await fetchPlainJSON(ipfsCID)
+    if (data) {
+      tree = deserializePallet(data)
+      savePalletTree(palletId, data)
+      return tree
+    }
+  } catch {}
+  return null
+}
 
 export function V2ReturnPanel() {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
-  const [importErr, setImportErr] = useState('')
   const [returnModal, setReturnModal] = useState(null)
 
   const ownedItems = useLoad(async () => {
@@ -21,7 +36,7 @@ export function V2ReturnPanel() {
     const items = []
     for (const p of rows) {
       if (p.manufacturer === ethers.ZeroAddress) continue
-      const tree = loadPalletTree(p.palletId)
+      const tree = await ensureTree(p.palletId, p.ipfsCID)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.getItemOwner(p.palletId)
@@ -66,15 +81,6 @@ export function V2ReturnPanel() {
     }
     return reqs
   }, [s.address])
-
-  async function handleImport(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setImportErr('')
-    try { await importPalletJSON(file); ownedItems.reload() }
-    catch (err) { setImportErr(err.message) }
-    e.target.value = ''
-  }
 
   const reloadAll = () => { ownedItems.reload(); incoming.reload(); outgoing.reload() }
 
@@ -126,13 +132,7 @@ export function V2ReturnPanel() {
       )}
 
       <Card title="Request a return" subtitle="Send items back up the supply chain. The recipient must accept."
-        actions={<>
-          <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
-            Import pallet <input type="file" accept=".json" onChange={handleImport} hidden />
-          </label>
-          <Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>
-        </>}>
-        {importErr && <Alert type="error">{importErr}</Alert>}
+        actions={<Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>}>
         {ownedItems.loading ? <Loading /> : ownedItems.error ? <Alert type="error">{ownedItems.error}</Alert>
           : !ownedItems.data?.length ? <Empty icon="📦" title="No items to return">Items transferred to you will appear here.</Empty>
           : ownedItems.data.map(item => (
@@ -152,8 +152,9 @@ export function V2ReturnPanel() {
           item={returnModal}
           busy={busy}
           onReturn={async (item, to, reason) => {
-            const tree = loadPalletTree(item.palletId)
-            if (!tree) { alert('Tree data not found. Import the pallet file first.'); return }
+            const p = await reader().ptv2.getPallet(item.palletId)
+            const tree = await ensureTree(item.palletId, p.ipfsCID)
+            if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
             const proof = getProof(tree, item.itemId)
             await run('v2return:' + item.itemId.slice(0, 10), () => s.write.ptv2.requestReturn(
               item.palletId, item.itemId, proof.level, proof.parentId, proof.proof, to, reason
@@ -181,7 +182,7 @@ export function V2RecallPanel() {
     const items = []
     for (const palletId of palletIds) {
       const p = await reader().ptv2.getPallet(palletId)
-      const tree = loadPalletTree(palletId)
+      const tree = await ensureTree(palletId, p.ipfsCID)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.getItemOwner(palletId)
@@ -260,8 +261,9 @@ export function V2RecallPanel() {
           item={recallModal}
           busy={busy}
           onRecall={async (item, reason) => {
-            const tree = loadPalletTree(item.palletId)
-            if (!tree) { alert('Tree data not found.'); return }
+            const p = await reader().ptv2.getPallet(item.palletId)
+            const tree = await ensureTree(item.palletId, p.ipfsCID)
+            if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
             const proof = getProof(tree, item.itemId)
             await run('v2recall:' + item.itemId.slice(0, 10), () => s.write.ptv2.recallItem(
               item.palletId, item.itemId, proof.level, proof.parentId, proof.proof, reason

@@ -23,8 +23,16 @@ export default function Home() {
     return { pallets: active.length, units: totalUnits }
   }, [])
 
+  const [searchId, setSearchId] = useState('')
+
   function verify(e) {
     e.preventDefault()
+    const id = searchId.trim()
+    if (!id) return
+    setErr('')
+    const hex = id.startsWith('0x') ? id : '0x' + id
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) { setErr('Enter a valid 32-byte hex ID (from a QR code or pallet label).'); return }
+    go('/verify/v2/' + hex + '/' + hex)
   }
 
   const stats = [
@@ -40,10 +48,22 @@ export default function Home() {
         <p className="hero-sub">Scan a product's QR code to verify its chain of custody on the blockchain. No account needed.</p>
 
         <form className="home-verify" onSubmit={verify} noValidate>
+          <div className="home-search-row">
+            <input
+              className="input home-search-input"
+              type="text"
+              placeholder="Paste a pallet or item ID to verify..."
+              value={searchId}
+              onChange={e => setSearchId(e.target.value)}
+              spellCheck={false}
+            />
+            <Button type="submit" disabled={!searchId.trim()}>Verify</Button>
+          </div>
+          <div className="home-or"><span>or</span></div>
           <ScanButton size="lg" label="Scan QR code" />
         </form>
         {err ? <p className="field-error home-note">{err}</p>
-          : <p className="faint small home-note">Point your camera at a product's QR code, or open the app dashboard to manage pallets and shipments.</p>}
+          : <p className="faint small home-note">Paste an item ID above, scan a QR code, or open the app dashboard to manage pallets and shipments.</p>}
       </section>
 
       <div className="home-stats">

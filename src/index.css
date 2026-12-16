@@ -534,7 +534,11 @@ textarea.input { resize: vertical; min-height: 60px; }
   background: radial-gradient(700px 320px at 50% 0%, #dbe7ff, transparent), linear-gradient(180deg, #ffffff, #f4f7ff); border: 1px solid var(--border); }
 .home-hero .hero-title { font-size: clamp(28px, 5vw, 40px); margin-top: 0; }
 .home-hero .hero-sub { margin: 12px auto 0; max-width: 480px; font-size: 16px; }
-.home-verify { display: flex; gap: 10px; margin: 26px auto 0; max-width: 460px; }
+.home-verify { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 26px auto 0; max-width: 520px; width: 100%; }
+.home-search-row { display: flex; gap: 10px; width: 100%; }
+.home-search-input { flex: 1; min-width: 0; font-size: 15px; padding: 12px 16px; }
+.home-or { display: flex; align-items: center; gap: 12px; width: 100%; color: var(--text-3); font-size: 13px; }
+.home-or::before, .home-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .home-input { flex: 1; min-width: 0; font-size: 18px; padding: 13px 16px; text-align: center; }
 .home-note { margin-top: 12px; }
 .home-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; max-width: 720px; margin-top: 20px; }

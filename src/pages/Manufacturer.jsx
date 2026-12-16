@@ -8,6 +8,7 @@ import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2PalletForm, V2PalletList } from '../components/V2PalletForm'
 import { V2TransferPanel } from '../components/V2Transfer'
+import { V2RecallPanel } from '../components/V2Return'
 
 export default function Manufacturer() {
   const s = useSession()
@@ -40,6 +41,7 @@ export default function Manufacturer() {
         { id: 'ship', label: 'Ship', icon: '🚚' },
         { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'licences', label: 'Licences', icon: '🪪' },
+        { id: 'returns', label: 'Returns / Recall', icon: '↩' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -53,6 +55,7 @@ export default function Manufacturer() {
       )}
 
       {tab === 'ship' && <V2TransferPanel />}
+      {tab === 'returns' && <V2RecallPanel />}
 
       {tab === 'licences' && (
         <div className="stack">

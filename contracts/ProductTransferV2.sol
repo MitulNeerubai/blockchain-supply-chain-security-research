@@ -67,6 +67,18 @@ contract ProductTransferV2 {
     mapping(bytes32 => address) private _firstSoldBy;
     mapping(bytes32 => uint256) private _firstSoldAt;
 
+    /// Pending returns: itemId => ReturnRequest
+    struct ReturnRequest {
+        address from;
+        address to;
+        bytes32 palletId;
+        uint8   level;
+        string  reason;
+        uint256 requestedAt;
+    }
+    mapping(bytes32 => ReturnRequest) private _pendingReturns;
+    bytes32[] private _pendingReturnIds;
+
     // Events (professor item 5: use events for audit-trail data)
     event PalletCommitted(
         bytes32 indexed palletId, address indexed manufacturer,
@@ -89,6 +101,21 @@ contract ProductTransferV2 {
     event ItemReturned(
         bytes32 indexed palletId, bytes32 indexed itemId,
         address indexed from, address to, uint8 level, string reason
+    );
+    event ReturnRequested(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed from, address to, string reason
+    );
+    event ReturnAccepted(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed acceptedBy
+    );
+    event ReturnCancelled(
+        bytes32 indexed itemId, address indexed cancelledBy
+    );
+    event ItemRecalled(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed manufacturer, address from, uint8 level, string reason
     );
 
     constructor(address _credRegistry, address _didRegistry, address _auditLog) {
@@ -300,9 +327,11 @@ contract ProductTransferV2 {
         emit ItemSold(itemId, palletId, msg.sender, duplicate);
     }
 
-    // ── Return (reverse transfer up the supply chain) ────────────────────────
+    // ── Return (two-step: request -> accept) ──────────────────────────────
 
-    function returnItem(
+    /// @notice DS/RT requests a return. Ownership stays with sender until
+    ///         the recipient accepts. Sender can cancel before acceptance.
+    function requestReturn(
         bytes32 palletId,
         bytes32 itemId,
         uint8   level,
@@ -315,6 +344,7 @@ contract ProductTransferV2 {
         require(p.manufacturer != address(0), "V2: pallet not found");
         require(to != address(0) && to != msg.sender, "V2: invalid recipient");
         require(bytes(reason).length > 0, "V2: reason required");
+        require(_pendingReturns[itemId].from == address(0), "V2: return already pending");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
 
@@ -330,10 +360,99 @@ contract ProductTransferV2 {
             );
         }
 
-        _owners[itemId] = to;
+        _pendingReturns[itemId] = ReturnRequest({
+            from: msg.sender, to: to, palletId: palletId,
+            level: level, reason: reason, requestedAt: block.timestamp
+        });
+        _pendingReturnIds.push(itemId);
 
-        auditLog.logAction(msg.sender, "ITEM_RETURNED", reason);
-        emit ItemReturned(palletId, itemId, msg.sender, to, level, reason);
+        auditLog.logAction(msg.sender, "RETURN_REQUESTED", reason);
+        emit ReturnRequested(palletId, itemId, msg.sender, to, reason);
+    }
+
+    /// @notice Recipient accepts a pending return. Ownership transfers.
+    function acceptReturn(bytes32 itemId) external {
+        ReturnRequest storage req = _pendingReturns[itemId];
+        require(req.from != address(0), "V2: no pending return");
+        require(req.to == msg.sender, "V2: not the return recipient");
+
+        _owners[itemId] = msg.sender;
+
+        address from = req.from;
+        bytes32 palletId = req.palletId;
+        uint8 level = req.level;
+        string memory reason = req.reason;
+        delete _pendingReturns[itemId];
+        _removePendingId(itemId);
+
+        auditLog.logAction(msg.sender, "RETURN_ACCEPTED", reason);
+        emit ReturnAccepted(palletId, itemId, msg.sender);
+        emit ItemReturned(palletId, itemId, from, msg.sender, level, reason);
+    }
+
+    /// @notice Sender cancels a pending return before it is accepted.
+    function cancelReturn(bytes32 itemId) external {
+        ReturnRequest storage req = _pendingReturns[itemId];
+        require(req.from != address(0), "V2: no pending return");
+        require(req.from == msg.sender, "V2: not the return sender");
+
+        delete _pendingReturns[itemId];
+        _removePendingId(itemId);
+
+        auditLog.logAction(msg.sender, "RETURN_CANCELLED", "");
+        emit ReturnCancelled(itemId, msg.sender);
+    }
+
+    /// @notice View a pending return request.
+    function getPendingReturn(bytes32 itemId) external view returns (
+        address from, address to, bytes32 palletId, uint8 level,
+        string memory reason, uint256 requestedAt
+    ) {
+        ReturnRequest storage req = _pendingReturns[itemId];
+        return (req.from, req.to, req.palletId, req.level, req.reason, req.requestedAt);
+    }
+
+    function getPendingReturnIds() external view returns (bytes32[] memory) {
+        return _pendingReturnIds;
+    }
+
+    // ── Recall (manufacturer force-pulls items back) ────────────────────────
+
+    /// @notice Pallet manufacturer recalls an item from anyone downstream.
+    ///         Only the manufacturer who committed the pallet can recall.
+    function recallItem(
+        bytes32 palletId,
+        bytes32 itemId,
+        uint8   level,
+        bytes32 parentId,
+        bytes32[] calldata proof,
+        string calldata reason
+    ) external {
+        PalletCommitment storage p = _pallets[palletId];
+        require(p.manufacturer != address(0), "V2: pallet not found");
+        require(p.manufacturer == msg.sender, "V2: only the pallet manufacturer");
+        require(bytes(reason).length > 0, "V2: reason required");
+
+        _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
+
+        address currentOwner = _owners[itemId];
+        require(currentOwner != address(0) && currentOwner != msg.sender, "V2: already owned by manufacturer");
+
+        _owners[itemId] = msg.sender;
+
+        auditLog.logAction(msg.sender, "ITEM_RECALLED", reason);
+        emit ItemRecalled(palletId, itemId, msg.sender, currentOwner, level, reason);
+    }
+
+    function _removePendingId(bytes32 itemId) private {
+        uint256 len = _pendingReturnIds.length;
+        for (uint256 i = 0; i < len; i++) {
+            if (_pendingReturnIds[i] == itemId) {
+                _pendingReturnIds[i] = _pendingReturnIds[len - 1];
+                _pendingReturnIds.pop();
+                return;
+            }
+        }
     }
 
     // ── Views ───────────────────────────────────────────────────────────────

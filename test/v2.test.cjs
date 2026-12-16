@@ -771,8 +771,8 @@ describe("ProductTransferV2 - views", () => {
   });
 });
 
-describe("ProductTransferV2 - returnItem", () => {
-  it("DS returns pallet to MF with a reason", async () => {
+describe("ProductTransferV2 - requestReturn / acceptReturn / cancelReturn", () => {
+  it("DS requests return, MF accepts it", async () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
@@ -784,44 +784,218 @@ describe("ProductTransferV2 - returnItem", () => {
     );
     expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
 
-    // DS returns pallet to MF
-    const tx = await f.ptv2.connect(f.dt).returnItem(
+    // DS requests return to MF
+    const tx1 = await f.ptv2.connect(f.dt).requestReturn(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
       f.mf.address, "Damaged in transit"
     );
-    await expect(tx).to.emit(f.ptv2, "ItemReturned")
+    await expect(tx1).to.emit(f.ptv2, "ReturnRequested")
+      .withArgs(pallet.palletId, pallet.palletId, f.dt.address, f.mf.address, "Damaged in transit");
+
+    // Ownership still with DS while pending
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+
+    // Check pending return data
+    const req = await f.ptv2.getPendingReturn(pallet.palletId);
+    expect(req.from).to.equal(f.dt.address);
+    expect(req.to).to.equal(f.mf.address);
+    expect(req.reason).to.equal("Damaged in transit");
+
+    // MF accepts
+    const tx2 = await f.ptv2.connect(f.mf).acceptReturn(pallet.palletId);
+    await expect(tx2).to.emit(f.ptv2, "ReturnAccepted");
+    await expect(tx2).to.emit(f.ptv2, "ItemReturned")
       .withArgs(pallet.palletId, pallet.palletId, f.dt.address, f.mf.address, LEVEL_PALLET, "Damaged in transit");
 
     expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
   });
 
-  it("RT returns case to DS", async () => {
+  it("RT requests return to DS, DS accepts", async () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
 
-    // MF -> DS
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    const c0 = getProof(pallet, pallet.cases[0].id);
+    await f.ptv2.connect(f.dt).transferItem(
+      pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof, f.rt.address
+    );
+
+    // RT requests return
+    await f.ptv2.connect(f.rt).requestReturn(
+      pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof,
+      f.dt.address, "Quality issue"
+    );
+    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.rt.address);
+
+    // DS accepts
+    await f.ptv2.connect(f.dt).acceptReturn(pallet.cases[0].id);
+    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.dt.address);
+  });
+
+  it("sender can cancel a pending return", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
     const pp = getProof(pallet, pallet.palletId);
     await f.ptv2.connect(f.mf).transferItem(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
     );
 
-    // DS -> RT: case 0
+    await f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Changed my mind"
+    );
+
+    const tx = await f.ptv2.connect(f.dt).cancelReturn(pallet.palletId);
+    await expect(tx).to.emit(f.ptv2, "ReturnCancelled")
+      .withArgs(pallet.palletId, f.dt.address);
+
+    // No pending return anymore
+    const req = await f.ptv2.getPendingReturn(pallet.palletId);
+    expect(req.from).to.equal(ethers.ZeroAddress);
+
+    // Ownership unchanged
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+  });
+
+  it("blocks accept by wrong party", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    await f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Damaged"
+    );
+
+    // RT tries to accept (should be MF)
+    await expect(f.ptv2.connect(f.rt).acceptReturn(pallet.palletId))
+      .to.be.revertedWith("V2: not the return recipient");
+  });
+
+  it("blocks cancel by wrong party", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    await f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Damaged"
+    );
+
+    // MF tries to cancel (only the sender can)
+    await expect(f.ptv2.connect(f.mf).cancelReturn(pallet.palletId))
+      .to.be.revertedWith("V2: not the return sender");
+  });
+
+  it("blocks duplicate return request", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    await f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "First"
+    );
+
+    await expect(f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Second"
+    )).to.be.revertedWith("V2: return already pending");
+  });
+
+  it("accepted item can be re-transferred", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    // DS requests return, MF accepts
+    await f.ptv2.connect(f.dt).requestReturn(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Recall"
+    );
+    await f.ptv2.connect(f.mf).acceptReturn(pallet.palletId);
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
+
+    // MF can re-transfer
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+  });
+});
+
+describe("ProductTransferV2 - recallItem (manufacturer force-pull)", () => {
+  it("MF recalls a pallet from DS", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+
+    const tx = await f.ptv2.connect(f.mf).recallItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      "Safety recall"
+    );
+    await expect(tx).to.emit(f.ptv2, "ItemRecalled")
+      .withArgs(pallet.palletId, pallet.palletId, f.mf.address, f.dt.address, LEVEL_PALLET, "Safety recall");
+
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
+  });
+
+  it("MF recalls a case from RT (skipping DS)", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
     const c0 = getProof(pallet, pallet.cases[0].id);
     await f.ptv2.connect(f.dt).transferItem(
       pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof, f.rt.address
     );
     expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.rt.address);
 
-    // RT returns case 0 to DS
-    await f.ptv2.connect(f.rt).returnItem(
+    // MF force-recalls from RT directly
+    await f.ptv2.connect(f.mf).recallItem(
       pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof,
-      f.dt.address, "Quality issue"
+      "Contamination risk"
     );
-    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.dt.address);
+    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.mf.address);
   });
 
-  it("blocks return without a reason", async () => {
+  it("only pallet manufacturer can recall", async () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
@@ -831,70 +1005,23 @@ describe("ProductTransferV2 - returnItem", () => {
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
     );
 
-    await expect(f.ptv2.connect(f.dt).returnItem(
+    // DS tries to recall (not the manufacturer)
+    await expect(f.ptv2.connect(f.dt).recallItem(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
-      f.mf.address, ""
-    )).to.be.revertedWith("V2: reason required");
+      "Not allowed"
+    )).to.be.revertedWith("V2: only the pallet manufacturer");
   });
 
-  it("blocks return by non-owner", async () => {
+  it("cannot recall item already owned by manufacturer", async () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
 
+    // Pallet is still owned by MF
     const pp = getProof(pallet, pallet.palletId);
-    await f.ptv2.connect(f.mf).transferItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
-    );
-
-    // RT tries to return the pallet (owned by DS)
-    await expect(f.ptv2.connect(f.rt).returnItem(
+    await expect(f.ptv2.connect(f.mf).recallItem(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
-      f.mf.address, "Not mine"
-    )).to.be.revertedWith("V2: not the item owner");
-  });
-
-  it("blocks return to party outside manufacturer supply chain", async () => {
-    const f = await fullChainV2();
-    // Set up an outsider with a DID but not licensed by this MF
-    await f.did.connect(f.mf2).registerDID("Manufacturer", "Other Mfg");
-    await f.cred.connect(f.lg).issueCredential(f.mf2, await expiry());
-
-    const pallet = makePallet(f.mfSecret);
-    await commitPallet(f.ptv2, f.mf, pallet);
-
-    const pp = getProof(pallet, pallet.palletId);
-    await f.ptv2.connect(f.mf).transferItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
-    );
-
-    // DS tries to return to mf2 (not in this pallet's supply chain)
-    await expect(f.ptv2.connect(f.dt).returnItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
-      f.mf2.address, "Wrong manufacturer"
-    )).to.be.revertedWith("V2: recipient not in manufacturer supply chain");
-  });
-
-  it("returned item can be re-transferred", async () => {
-    const f = await fullChainV2();
-    const pallet = makePallet(f.mfSecret);
-    await commitPallet(f.ptv2, f.mf, pallet);
-
-    // MF -> DS -> return to MF -> re-send to DS
-    const pp = getProof(pallet, pallet.palletId);
-    await f.ptv2.connect(f.mf).transferItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
-    );
-    await f.ptv2.connect(f.dt).returnItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
-      f.mf.address, "Recall"
-    );
-    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
-
-    // MF can re-transfer the returned pallet
-    await f.ptv2.connect(f.mf).transferItem(
-      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
-    );
-    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+      "Already mine"
+    )).to.be.revertedWith("V2: already owned by manufacturer");
   });
 });

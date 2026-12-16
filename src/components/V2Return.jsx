@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
-import { short } from '../lib/format'
+import { short, fmtDate } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
 import { loadPalletTree, importPalletJSON } from '../lib/v2store'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
@@ -25,18 +25,46 @@ export function V2ReturnPanel() {
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.getItemOwner(p.palletId)
-      if (palletOwner === s.address) {
+      if (palletOwner === s.address && p.manufacturer !== s.address) {
         items.push({ palletId: p.palletId, itemId: p.palletId, level: 0, productName: p.productName, manufacturer: p.manufacturer, label: 'Pallet' })
       }
 
       for (const c of tree.cases || []) {
         const owner = await reader().ptv2.getItemOwner(c.id)
         if (owner === s.address) {
-          items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: `Case` })
+          items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: 'Case' })
         }
       }
     }
     return items
+  }, [s.address])
+
+  const incoming = useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return []
+    const reqs = []
+    for (const itemId of pendingIds) {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.to === s.address) {
+        const p = await reader().ptv2.getPallet(req.palletId)
+        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
+      }
+    }
+    return reqs
+  }, [s.address])
+
+  const outgoing = useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return []
+    const reqs = []
+    for (const itemId of pendingIds) {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.from === s.address) {
+        const p = await reader().ptv2.getPallet(req.palletId)
+        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
+      }
+    }
+    return reqs
   }, [s.address])
 
   async function handleImport(e) {
@@ -48,14 +76,61 @@ export function V2ReturnPanel() {
     e.target.value = ''
   }
 
+  const reloadAll = () => { ownedItems.reload(); incoming.reload(); outgoing.reload() }
+
   return (
     <div className="stack">
-      <Card title="Return products" subtitle="Send items back up the supply chain with a reason."
+      {(incoming.data?.length > 0) && (
+        <Card title="Incoming returns" subtitle="Items being returned to you. Accept to take ownership back.">
+          {incoming.data.map(req => (
+            <div key={req.itemId} className="card" style={{ padding: 14, marginBottom: 8, borderLeft: '3px solid var(--warning)' }}>
+              <div className="row-between">
+                <div>
+                  <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
+                  <div className="muted small">From: {d.name(req.from)} - {fmtDate(req.requestedAt)}</div>
+                  <div className="muted small">Reason: {req.reason}</div>
+                  <div className="muted small">ID: {short(req.itemId)}</div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
+                    run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
+                      success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
+                    })
+                  }}>Accept</Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {(outgoing.data?.length > 0) && (
+        <Card title="Pending returns" subtitle="Returns you requested, waiting for acceptance.">
+          {outgoing.data.map(req => (
+            <div key={req.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+              <div className="row-between">
+                <div>
+                  <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
+                  <div className="muted small">To: {d.name(req.to)} - {fmtDate(req.requestedAt)}</div>
+                  <div className="muted small">Reason: {req.reason}</div>
+                </div>
+                <Button size="sm" variant="ghost" loading={busy === 'v2cancel:' + req.itemId.slice(0, 10)} onClick={() => {
+                  run('v2cancel:' + req.itemId.slice(0, 10), () => s.write.ptv2.cancelReturn(req.itemId), {
+                    success: 'Return cancelled.', onDone: reloadAll,
+                  })
+                }}>Cancel</Button>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      <Card title="Request a return" subtitle="Send items back up the supply chain. The recipient must accept."
         actions={<>
           <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
             Import pallet <input type="file" accept=".json" onChange={handleImport} hidden />
           </label>
-          <Button variant="ghost" size="sm" onClick={ownedItems.reload}>Refresh</Button>
+          <Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>
         </>}>
         {importErr && <Alert type="error">{importErr}</Alert>}
         {ownedItems.loading ? <Loading /> : ownedItems.error ? <Alert type="error">{ownedItems.error}</Alert>
@@ -67,7 +142,7 @@ export function V2ReturnPanel() {
                   <b>{item.productName}</b> <span className="muted small">{item.label}</span>
                   <div className="muted small">From: {d.name(item.manufacturer)} - ID: {short(item.itemId)}</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Return</Button>
+                <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
               </div>
             </div>
           ))}
@@ -80,14 +155,122 @@ export function V2ReturnPanel() {
             const tree = loadPalletTree(item.palletId)
             if (!tree) { alert('Tree data not found. Import the pallet file first.'); return }
             const proof = getProof(tree, item.itemId)
-            await run('v2return:' + item.itemId.slice(0, 10), () => s.write.ptv2.returnItem(
+            await run('v2return:' + item.itemId.slice(0, 10), () => s.write.ptv2.requestReturn(
               item.palletId, item.itemId, proof.level, proof.parentId, proof.proof, to, reason
             ), {
-              success: `Item returned to ${d.name(to)}.`,
-              onDone: () => { setReturnModal(null); ownedItems.reload() },
+              success: `Return requested. Waiting for ${d.name(to)} to accept.`,
+              onDone: () => { setReturnModal(null); reloadAll() },
             })
           }}
           onClose={() => setReturnModal(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+export function V2RecallPanel() {
+  const s = useSession()
+  const d = useDirectory()
+  const { run, busy } = useTx()
+  const [recallModal, setRecallModal] = useState(null)
+
+  const recallable = useLoad(async () => {
+    const palletIds = await reader().ptv2.getManufacturerPallets(s.address)
+    if (!palletIds.length) return []
+    const items = []
+    for (const palletId of palletIds) {
+      const p = await reader().ptv2.getPallet(palletId)
+      const tree = loadPalletTree(palletId)
+      if (!tree) continue
+
+      const palletOwner = await reader().ptv2.getItemOwner(palletId)
+      if (palletOwner !== s.address) {
+        items.push({ palletId, itemId: palletId, level: 0, productName: p.productName, currentOwner: palletOwner, label: 'Pallet' })
+      }
+
+      for (const c of tree.cases || []) {
+        const owner = await reader().ptv2.getItemOwner(c.id)
+        if (owner !== ethers.ZeroAddress && owner !== s.address) {
+          items.push({ palletId, itemId: c.id, level: 1, productName: p.productName, currentOwner: owner, label: 'Case' })
+        }
+      }
+    }
+    return items
+  }, [s.address])
+
+  const incoming = useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return []
+    const reqs = []
+    for (const itemId of pendingIds) {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.to === s.address) {
+        const p = await reader().ptv2.getPallet(req.palletId)
+        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
+      }
+    }
+    return reqs
+  }, [s.address])
+
+  const reloadAll = () => { recallable.reload(); incoming.reload() }
+
+  return (
+    <div className="stack">
+      {(incoming.data?.length > 0) && (
+        <Card title="Incoming returns" subtitle="Items being returned to you. Accept to take ownership back.">
+          {incoming.data.map(req => (
+            <div key={req.itemId} className="card" style={{ padding: 14, marginBottom: 8, borderLeft: '3px solid var(--warning)' }}>
+              <div className="row-between">
+                <div>
+                  <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
+                  <div className="muted small">From: {d.name(req.from)} - {fmtDate(req.requestedAt)}</div>
+                  <div className="muted small">Reason: {req.reason}</div>
+                  <div className="muted small">ID: {short(req.itemId)}</div>
+                </div>
+                <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
+                  run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
+                    success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
+                  })
+                }}>Accept</Button>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      <Card title="Force recall" subtitle="As the manufacturer, you can recall any item from anyone downstream."
+        actions={<Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>}>
+        {recallable.loading ? <Loading /> : recallable.error ? <Alert type="error">{recallable.error}</Alert>
+          : !recallable.data?.length ? <Empty icon="📦" title="No items downstream">All items are with you or have no tree data loaded.</Empty>
+          : recallable.data.map(item => (
+            <div key={item.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+              <div className="row-between">
+                <div>
+                  <b>{item.productName}</b> <span className="muted small">{item.label}</span>
+                  <div className="muted small">Held by: {d.name(item.currentOwner)} - ID: {short(item.itemId)}</div>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
+              </div>
+            </div>
+          ))}
+      </Card>
+      {recallModal && (
+        <RecallModal
+          item={recallModal}
+          busy={busy}
+          onRecall={async (item, reason) => {
+            const tree = loadPalletTree(item.palletId)
+            if (!tree) { alert('Tree data not found.'); return }
+            const proof = getProof(tree, item.itemId)
+            await run('v2recall:' + item.itemId.slice(0, 10), () => s.write.ptv2.recallItem(
+              item.palletId, item.itemId, proof.level, proof.parentId, proof.proof, reason
+            ), {
+              success: `Item recalled from ${d.name(item.currentOwner)}.`,
+              onDone: () => { setRecallModal(null); reloadAll() },
+            })
+          }}
+          onClose={() => setRecallModal(null)}
         />
       )}
     </div>
@@ -99,20 +282,55 @@ function ReturnModal({ item, busy, onReturn, onClose }) {
   const [reason, setReason] = useState('')
   const [to, setTo] = useState(item.manufacturer)
 
+  const mf = item.manufacturer
+  const distributors = d.byRole('DS').map(e => e.address).filter(a => a.toLowerCase() !== mf.toLowerCase())
+  const candidates = [mf, ...distributors]
+
   return (
     <Modal title={`Return - ${item.productName} (${item.label})`} onClose={onClose} width={500}>
       <div className="stack" style={{ gap: 12 }}>
         <div>
           <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v">{short(item.itemId)}</div></div>
-          <div className="kv-item"><div className="kv-k">Returning to</div><div className="kv-v">{d.name(to)}</div></div>
         </div>
-        <Field label="Reason for return *" error={!reason.trim() ? '' : ''}>
-          <textarea className="input" rows={3} placeholder="e.g. Damaged in transit, quality issue, recall..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+        <Field label="Return to *">
+          <select className="input" value={to} onChange={e => setTo(e.target.value)}>
+            {candidates.map(a => <option key={a} value={a}>{d.name(a)}</option>)}
+          </select>
         </Field>
+        <Field label="Reason for return *">
+          <textarea className="input" rows={3} placeholder="e.g. Damaged in transit, quality issue, contamination..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+        </Field>
+        <p className="faint small">The recipient must accept this return before ownership transfers.</p>
         <div className="row-between">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!reason.trim()} loading={!!busy} onClick={() => onReturn(item, to, reason.trim())}>
-            Confirm return
+          <Button disabled={!reason.trim() || !to} loading={!!busy} onClick={() => onReturn(item, to, reason.trim())}>
+            Request return
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function RecallModal({ item, busy, onRecall, onClose }) {
+  const d = useDirectory()
+  const [reason, setReason] = useState('')
+
+  return (
+    <Modal title={`Recall - ${item.productName} (${item.label})`} onClose={onClose} width={500}>
+      <div className="stack" style={{ gap: 12 }}>
+        <div>
+          <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v">{short(item.itemId)}</div></div>
+          <div className="kv-item"><div className="kv-k">Currently held by</div><div className="kv-v">{d.name(item.currentOwner)}</div></div>
+        </div>
+        <Field label="Reason for recall *">
+          <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk, quality defect..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+        </Field>
+        <Alert type="warning">Force recall immediately transfers ownership back to you without the holder's consent.</Alert>
+        <div className="row-between">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button disabled={!reason.trim()} loading={!!busy} onClick={() => onRecall(item, reason.trim())}>
+            Force recall
           </Button>
         </div>
       </div>

@@ -2,37 +2,28 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useSession } from '../lib/app'
-import { short } from '../lib/format'
-import { loadPalletTree } from '../lib/v2store'
 import { ensureTree } from './V2Transfer'
-import { Alert, Button, CompanyLink, Entity, Loading, Modal } from './ui'
-
-const LEVEL_NAMES = ['Pallet', 'Case', 'Box', 'Unit']
+import { Alert, Button, Entity, Loading, Modal } from './ui'
 
 export function V2HistoryModal({ palletId, productName, initialTab, onClose }) {
   const s = useSession()
   const d = useDirectory()
   const [tab, setTab] = useState(initialTab || 'chain')
-  const [events, setEvents] = useState(null)
   const [chain, setChain] = useState(null)
   const [details, setDetails] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    loadHistory(palletId).then(evts => {
-      setEvents(evts)
-      setChain(buildChain(evts, d))
-    }).catch(e => setError(e.message || 'Failed to load history'))
-
+    loadChainFromState(palletId, s.signer, d).then(setChain).catch(e => setError(e.message || 'Failed to load chain'))
     loadDetails(palletId, s.signer).then(setDetails).catch(() => {})
   }, [palletId])
 
   return (
     <Modal title={`${productName}`} onClose={onClose} width={680}>
       <div className="row" style={{ gap: 8, marginBottom: 16 }}>
-        {['chain', 'history', 'details'].map(t => (
+        {['chain', 'details'].map(t => (
           <Button key={t} size="sm" variant={tab === t ? 'primary' : 'ghost'} onClick={() => setTab(t)}>
-            {t === 'chain' ? 'Verify Chain' : t === 'history' ? 'Event Log' : 'Product Details'}
+            {t === 'chain' ? 'Verify Chain' : 'Product Details'}
           </Button>
         ))}
       </div>
@@ -41,33 +32,6 @@ export function V2HistoryModal({ palletId, productName, initialTab, onClose }) {
 
       tab === 'chain' ? (
         !chain ? <Loading /> : <ChainView chain={chain} d={d} />
-      ) :
-
-      tab === 'history' ? (
-        !events ? <Loading /> : events.length === 0 ? (
-          <p className="muted">No transfer events recorded yet.</p>
-        ) : (
-          <div className="timeline">
-            {events.map((ev, i) => (
-              <div className="tl" key={i}>
-                <span className={`tl-dot ${ev.dot}`} />
-                <div className="tl-title">{ev.title}</div>
-                <div className="tl-meta">
-                  {ev.from && ev.to ? (
-                    <>{d.name(ev.from)} &rarr; {d.name(ev.to)}</>
-                  ) : ev.from ? (
-                    <>by {d.name(ev.from)}</>
-                  ) : ev.to ? (
-                    <>by {d.name(ev.to)}</>
-                  ) : null}
-                  {ev.level != null && <> &middot; {LEVEL_NAMES[ev.level] || 'Item'}</>}
-                  {ev.itemId && ev.itemId !== palletId && <> &middot; {short(ev.itemId)}</>}
-                </div>
-                {ev.note && <div className="tl-note">"{ev.note}"</div>}
-              </div>
-            ))}
-          </div>
-        )
       ) :
 
       tab === 'details' ? (
@@ -116,44 +80,46 @@ function ChainView({ chain, d }) {
   )
 }
 
-function buildChain(events, d) {
+async function loadChainFromState(palletId, signer, d) {
+  const ptv2 = reader().ptv2
+  const pallet = await ptv2.getPallet(palletId)
+  if (pallet.manufacturer === ethers.ZeroAddress) return { nodes: [], verified: false, pending: false, soldCount: 0 }
+
   const nodes = []
+  const mf = pallet.manufacturer
+  nodes.push({ address: mf, role: 'Manufacturer', action: 'Created pallet' })
+
+  const tree = await ensureTree(palletId, pallet.ipfsCID, signer)
+  const items = [palletId]
+  if (tree) {
+    for (const c of (tree.cases || [])) items.push(c.id)
+    for (const b of (tree.boxes || [])) items.push(b.id)
+  }
+
+  const seen = new Set()
+  seen.add(mf.toLowerCase())
   let pending = false
   let soldCount = 0
 
-  const committed = events.find(e => e.title === 'Pallet committed')
-  if (committed) {
-    nodes.push({ address: committed.from, role: 'Manufacturer', action: 'Created pallet' })
-  }
-
-  const accepted = events.filter(e => e.title === 'Transfer accepted')
-  const initiated = events.filter(e => e.title === 'Transfer initiated')
-  const seen = new Set()
-
-  for (const a of accepted) {
-    const init = initiated.find(i => i.itemId === a.itemId && i.block <= a.block && !seen.has(i))
-    if (init) {
-      seen.add(init)
-      const existing = nodes.find(n => n.address.toLowerCase() === init.to.toLowerCase())
-      if (!existing) {
-        const role = d.get(init.to)?.role || 'Partner'
-        nodes.push({ address: init.to, role, action: 'Received and accepted' })
-      }
+  for (const itemId of items) {
+    const owner = await ptv2.getItemOwner(itemId)
+    if (owner !== ethers.ZeroAddress && !seen.has(owner.toLowerCase())) {
+      seen.add(owner.toLowerCase())
+      const role = d.get(owner)?.role || 'Partner'
+      nodes.push({ address: owner, role, action: 'Received and accepted' })
     }
-  }
 
-  const pendingInit = initiated.filter(i => !accepted.some(a => a.itemId === i.itemId && a.block > i.block))
-  if (pendingInit.length > 0) {
-    const last = pendingInit[pendingInit.length - 1]
-    const existing = nodes.find(n => n.address.toLowerCase() === last.to.toLowerCase())
-    if (!existing) {
-      const role = d.get(last.to)?.role || 'Partner'
-      nodes.push({ address: last.to, role, action: 'Awaiting acceptance', pending: true })
+    const pt = await ptv2.getPendingTransfer(itemId)
+    if (pt.from !== ethers.ZeroAddress && !seen.has(pt.to.toLowerCase())) {
+      seen.add(pt.to.toLowerCase())
+      const role = d.get(pt.to)?.role || 'Partner'
+      nodes.push({ address: pt.to, role, action: 'Awaiting acceptance', pending: true })
+      pending = true
     }
-    pending = true
-  }
 
-  soldCount = events.filter(e => e.title === 'Sold to customer').length
+    const sale = await ptv2.getSaleInfo(itemId)
+    if (Number(sale.count) > 0) soldCount++
+  }
 
   const verified = nodes.length >= 3 && !pending
   return { nodes, verified, pending, soldCount }
@@ -196,59 +162,6 @@ async function loadDetails(palletId, signer) {
   const p = await reader().ptv2.getPallet(palletId)
   const tree = await ensureTree(palletId, p.ipfsCID, signer)
   return tree?.productDetails || null
-}
-
-async function loadHistory(palletId) {
-  const ptv2 = reader().ptv2
-  const events = []
-
-  const [committed, initiated, accepted, cancelled, sold, returned, retReq, retAcc, retCanc, recalled] = await Promise.all([
-    ptv2.queryFilter(ptv2.filters.PalletCommitted(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.TransferInitiated(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.TransferAccepted(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.TransferCancelled()).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ItemSold(null, palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ItemReturned(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ReturnRequested(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ReturnAccepted(palletId)).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ReturnCancelled()).catch(() => []),
-    ptv2.queryFilter(ptv2.filters.ItemRecalled(palletId)).catch(() => []),
-  ])
-
-  for (const e of committed) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: '', title: 'Pallet committed', from: e.args.manufacturer, to: null, level: null, itemId: null })
-  }
-  for (const e of initiated) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'wait', title: 'Transfer initiated', from: e.args.from, to: e.args.to, level: Number(e.args.level), itemId: e.args.itemId })
-  }
-  for (const e of accepted) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'ok', title: 'Transfer accepted', from: null, to: e.args.acceptedBy, level: null, itemId: e.args.itemId })
-  }
-  for (const e of cancelled) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'x', title: 'Transfer cancelled', from: null, to: e.args.cancelledBy, level: null, itemId: e.args.itemId })
-  }
-  for (const e of sold) {
-    const dup = e.args.duplicate
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: dup ? 'warn' : 'ok', title: dup ? 'Sold (DUPLICATE)' : 'Sold to customer', from: e.args.retailer, to: null, level: 3, itemId: e.args.itemId })
-  }
-  for (const e of returned) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'ret', title: 'Item returned', from: e.args.from, to: e.args.to, level: Number(e.args.level), itemId: e.args.itemId, note: e.args.reason })
-  }
-  for (const e of retReq) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'wait', title: 'Return requested', from: e.args.from, to: e.args.to, level: null, itemId: e.args.itemId, note: e.args.reason })
-  }
-  for (const e of retAcc) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'ok', title: 'Return accepted', from: null, to: e.args.acceptedBy, level: null, itemId: e.args.itemId })
-  }
-  for (const e of retCanc) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'x', title: 'Return cancelled', from: null, to: e.args.cancelledBy, level: null, itemId: e.args.itemId })
-  }
-  for (const e of recalled) {
-    events.push({ block: e.blockNumber, logIdx: e.index, dot: 'warn', title: 'Force recalled', from: e.args.from, to: e.args.manufacturer, level: Number(e.args.level), itemId: e.args.itemId, note: e.args.reason })
-  }
-
-  events.sort((a, b) => a.block - b.block || a.logIdx - b.logIdx)
-  return events
 }
 
 export function HistoryButton({ palletId, productName }) {

@@ -35,7 +35,7 @@ export default function RootGA() {
     }).sort((a, b) => (ORDER[a.state] - ORDER[b.state]) || b.createdAt - a.createdAt)
   }, [d.dir])
 
-  const totals = useLoad(async () => { const { pt } = reader(); if (!pt) return 0; return Number(await pt.totalProducts()) }, [])
+  const totals = useLoad(async () => { const { ptv2 } = reader(); if (!ptv2) return 0; return Number(await ptv2.totalPallets()) }, [])
   const log = useLoad(() => (tab === 'audit' ? loadAuditLog(100) : Promise.resolve(null)), [tab])
 
   const rows = (lgs.data || []).filter(x => filter === 'all' || x.state === filter).filter(x => !lgSearch.trim() || (x.company || '').toLowerCase().includes(lgSearch.toLowerCase()) || (x.region || '').toLowerCase().includes(lgSearch.toLowerCase()))

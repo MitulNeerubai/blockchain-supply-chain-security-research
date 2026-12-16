@@ -3,25 +3,10 @@ import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, fmtDate } from '../lib/format'
-import { getProof, levelLabel, deserializePallet } from '../lib/merkle'
-import { loadPalletTree, savePalletTree } from '../lib/v2store'
-import { fetchPlainJSON } from '../lib/ipfs'
+import { getProof, levelLabel } from '../lib/merkle'
+import { ensureTree } from './V2Transfer'
+import { HistoryButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
-
-async function ensureTree(palletId, ipfsCID) {
-  let tree = loadPalletTree(palletId)
-  if (tree) return tree
-  if (!ipfsCID) return null
-  try {
-    const data = await fetchPlainJSON(ipfsCID)
-    if (data) {
-      tree = deserializePallet(data)
-      savePalletTree(palletId, data)
-      return tree
-    }
-  } catch {}
-  return null
-}
 
 export function V2ReturnPanel() {
   const s = useSession()
@@ -36,27 +21,32 @@ export function V2ReturnPanel() {
     const items = []
     for (const p of rows) {
       if (p.manufacturer === ethers.ZeroAddress) continue
+      if (p.manufacturer.toLowerCase() === s.address.toLowerCase()) continue
       const tree = await ensureTree(p.palletId, p.ipfsCID)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
-      if (palletOwner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
+      if (palletOwner.toLowerCase() === s.address.toLowerCase()) {
         items.push({ palletId: p.palletId, itemId: p.palletId, level: 0, productName: p.productName, manufacturer: p.manufacturer, label: 'Pallet' })
+        continue
       }
 
-      for (const c of tree.cases || []) {
-        const owner = await reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)
-        if (owner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
+      const cases = tree.cases || []
+      const boxes = tree.boxes || []
+      const [caseOwners, boxOwners] = await Promise.all([
+        Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId))),
+        Promise.all(boxes.map(b => reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId))),
+      ])
+      cases.forEach((c, i) => {
+        if (caseOwners[i].toLowerCase() === s.address.toLowerCase()) {
           items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: 'Case' })
         }
-      }
-
-      for (const b of tree.boxes || []) {
-        const owner = await reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId)
-        if (owner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
+      })
+      boxes.forEach((b, i) => {
+        if (boxOwners[i].toLowerCase() === s.address.toLowerCase()) {
           items.push({ palletId: p.palletId, itemId: b.id, level: 2, productName: p.productName, manufacturer: p.manufacturer, label: 'Box' })
         }
-      }
+      })
     }
     return items
   }, [s.address])
@@ -64,29 +54,25 @@ export function V2ReturnPanel() {
   const incoming = useLoad(async () => {
     const pendingIds = await reader().ptv2.getPendingReturnIds()
     if (!pendingIds.length) return []
-    const reqs = []
-    for (const itemId of pendingIds) {
+    const checks = await Promise.all(pendingIds.map(async itemId => {
       const req = await reader().ptv2.getPendingReturn(itemId)
-      if (req.to === s.address) {
-        const p = await reader().ptv2.getPallet(req.palletId)
-        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
-      }
-    }
-    return reqs
+      if (req.to.toLowerCase() !== s.address.toLowerCase()) return null
+      const p = await reader().ptv2.getPallet(req.palletId)
+      return { itemId, from: req.from, to: req.to, palletId: req.palletId, level: Number(req.level), reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName }
+    }))
+    return checks.filter(Boolean)
   }, [s.address])
 
   const outgoing = useLoad(async () => {
     const pendingIds = await reader().ptv2.getPendingReturnIds()
     if (!pendingIds.length) return []
-    const reqs = []
-    for (const itemId of pendingIds) {
+    const checks = await Promise.all(pendingIds.map(async itemId => {
       const req = await reader().ptv2.getPendingReturn(itemId)
-      if (req.from === s.address) {
-        const p = await reader().ptv2.getPallet(req.palletId)
-        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
-      }
-    }
-    return reqs
+      if (req.from.toLowerCase() !== s.address.toLowerCase()) return null
+      const p = await reader().ptv2.getPallet(req.palletId)
+      return { itemId, from: req.from, to: req.to, palletId: req.palletId, level: Number(req.level), reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName }
+    }))
+    return checks.filter(Boolean)
   }, [s.address])
 
   const reloadAll = () => { ownedItems.reload(); incoming.reload(); outgoing.reload() }
@@ -104,13 +90,11 @@ export function V2ReturnPanel() {
                   <div className="muted small">Reason: {req.reason}</div>
                   <div className="muted small">ID: {short(req.itemId)}</div>
                 </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
-                    run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
-                      success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
-                    })
-                  }}>Accept</Button>
-                </div>
+                <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
+                  run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
+                    success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
+                  })
+                }}>Accept</Button>
               </div>
             </div>
           ))}
@@ -149,7 +133,10 @@ export function V2ReturnPanel() {
                   <b>{item.productName}</b> <span className="muted small">{item.label}</span>
                   <div className="muted small">From: {d.name(item.manufacturer)} - ID: {short(item.itemId)}</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
+                <div className="row" style={{ gap: 6 }}>
+                  <HistoryButton palletId={item.palletId} productName={item.productName} />
+                  <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
+                </div>
               </div>
             </div>
           ))}
@@ -186,23 +173,26 @@ export function V2RecallPanel() {
   const recallable = useLoad(async () => {
     const palletIds = await reader().ptv2.getManufacturerPallets(s.address)
     if (!palletIds.length) return []
+    const rows = await Promise.all(palletIds.map(id => reader().ptv2.getPallet(id)))
     const items = []
-    for (const palletId of palletIds) {
-      const p = await reader().ptv2.getPallet(palletId)
+    for (let i = 0; i < rows.length; i++) {
+      const p = rows[i]
+      const palletId = palletIds[i]
       const tree = await ensureTree(palletId, p.ipfsCID)
       if (!tree) continue
 
       const palletOwner = await reader().ptv2.getItemOwner(palletId)
-      if (palletOwner !== s.address) {
+      if (palletOwner.toLowerCase() !== s.address.toLowerCase() && palletOwner !== ethers.ZeroAddress) {
         items.push({ palletId, itemId: palletId, level: 0, productName: p.productName, currentOwner: palletOwner, label: 'Pallet' })
       }
 
-      for (const c of tree.cases || []) {
-        const owner = await reader().ptv2.getItemOwner(c.id)
-        if (owner !== ethers.ZeroAddress && owner !== s.address) {
-          items.push({ palletId, itemId: c.id, level: 1, productName: p.productName, currentOwner: owner, label: 'Case' })
+      const cases = tree.cases || []
+      const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+      cases.forEach((c, j) => {
+        if (caseOwners[j] !== ethers.ZeroAddress && caseOwners[j].toLowerCase() !== s.address.toLowerCase()) {
+          items.push({ palletId, itemId: c.id, level: 1, productName: p.productName, currentOwner: caseOwners[j], label: 'Case' })
         }
-      }
+      })
     }
     return items
   }, [s.address])
@@ -210,15 +200,13 @@ export function V2RecallPanel() {
   const incoming = useLoad(async () => {
     const pendingIds = await reader().ptv2.getPendingReturnIds()
     if (!pendingIds.length) return []
-    const reqs = []
-    for (const itemId of pendingIds) {
+    const checks = await Promise.all(pendingIds.map(async itemId => {
       const req = await reader().ptv2.getPendingReturn(itemId)
-      if (req.to === s.address) {
-        const p = await reader().ptv2.getPallet(req.palletId)
-        reqs.push({ itemId, from: req.from, to: req.to, palletId: req.palletId, level: req.level, reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName })
-      }
-    }
-    return reqs
+      if (req.to.toLowerCase() !== s.address.toLowerCase()) return null
+      const p = await reader().ptv2.getPallet(req.palletId)
+      return { itemId, from: req.from, to: req.to, palletId: req.palletId, level: Number(req.level), reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName }
+    }))
+    return checks.filter(Boolean)
   }, [s.address])
 
   const reloadAll = () => { recallable.reload(); incoming.reload() }
@@ -258,7 +246,10 @@ export function V2RecallPanel() {
                   <b>{item.productName}</b> <span className="muted small">{item.label}</span>
                   <div className="muted small">Held by: {d.name(item.currentOwner)} - ID: {short(item.itemId)}</div>
                 </div>
-                <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
+                <div className="row" style={{ gap: 6 }}>
+                  <HistoryButton palletId={item.palletId} productName={item.productName} />
+                  <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
+                </div>
               </div>
             </div>
           ))}

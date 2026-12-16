@@ -8,6 +8,7 @@ import { uploadPlainJSON } from '../lib/ipfs'
 import { short } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { ensureTree } from './V2Transfer'
+import { HistoryButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
@@ -304,6 +305,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
                 </div>
               </div>
               <div className="row" style={{ gap: 6 }}>
+                <HistoryButton palletId={p.palletId} productName={p.productName} />
                 <Button size="sm" variant="ghost" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) exportPalletJSON(tree); else alert('Tree data not found in this browser. It was created in another session.') }}>Export</Button>
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
               </div>

@@ -7,6 +7,7 @@ import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON } from '../lib/ipfs'
 import { useActiveLicensees } from './Licences'
+import { HistoryButton } from './V2History'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
 export async function ensureTree(palletId, ipfsCID) {
@@ -36,26 +37,27 @@ export function V2TransferPanel({ role } = {}) {
     if (!allIds.length) return []
     const rows = await Promise.all(allIds.map(id => reader().ptv2.getPallet(id)))
     const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
+
+    const checks = await Promise.all(normed.map(async p => {
+      const [owner, pending] = await Promise.all([
+        reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash),
+        reader().ptv2.getPendingTransfer(p.palletId),
+      ])
+      return { p, owner, pending }
+    }))
+
     const result = []
-    for (const p of normed) {
-      const tree = await ensureTree(p.palletId, p.ipfsCID)
-      if (!tree) continue
-
-      const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
+    for (const { p, owner, pending } of checks) {
       const isMyPallet = owner.toLowerCase() === s.address.toLowerCase()
-
-      const pending = await reader().ptv2.getPendingTransfer(p.palletId)
       const isPendingToMe = pending.to.toLowerCase() === s.address.toLowerCase()
       if (isPendingToMe && !isMyPallet) continue
 
       if (!isMyPallet) {
+        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        if (!tree) continue
         const cases = tree.cases || []
-        let ownsAnything = false
-        for (const c of cases) {
-          const co = await reader().ptv2.getItemOwner(c.id)
-          if (co.toLowerCase() === s.address.toLowerCase()) { ownsAnything = true; break }
-        }
-        if (!ownsAnything) continue
+        const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+        if (!caseOwners.some(o => o.toLowerCase() === s.address.toLowerCase())) continue
       }
 
       const status = await reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash)
@@ -65,16 +67,25 @@ export function V2TransferPanel({ role } = {}) {
       p.isMyPallet = isMyPallet
 
       if (isMyPallet) {
-        const cases = tree.cases || []
-        let shippedCases = 0
-        for (const c of cases) {
-          const co = await reader().ptv2.getItemOwner(c.id)
-          if (co !== ethers.ZeroAddress && co.toLowerCase() !== s.address.toLowerCase()) shippedCases++
-          const cp = await reader().ptv2.getPendingTransfer(c.id)
-          if (cp.from.toLowerCase() === s.address.toLowerCase()) shippedCases++
+        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        const cases = tree?.cases || []
+        if (cases.length) {
+          const [owners, pendings] = await Promise.all([
+            Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id))),
+            Promise.all(cases.map(c => reader().ptv2.getPendingTransfer(c.id))),
+          ])
+          let shipped = 0
+          owners.forEach((co, i) => {
+            if (co !== ethers.ZeroAddress && co.toLowerCase() !== s.address.toLowerCase()) shipped++
+            else if (pendings[i].from.toLowerCase() === s.address.toLowerCase()) shipped++
+          })
+          p.shippedCases = shipped
         }
-        p.shippedCases = shippedCases
       }
+
+      p.expiryDate = null
+      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      if (tree?.productDetails?.expiryDate) p.expiryDate = tree.productDetails.expiryDate
 
       result.push(p)
     }
@@ -85,7 +96,6 @@ export function V2TransferPanel({ role } = {}) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
-
     const proof = getProof(tree, pallet.palletId)
     await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
@@ -99,7 +109,6 @@ export function V2TransferPanel({ role } = {}) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
-
     const mp = getMultiProof(tree, itemIds)
     await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
@@ -109,27 +118,21 @@ export function V2TransferPanel({ role } = {}) {
     })
   }
 
+  const grouped = role !== 'MF' && pallets.data
+    ? groupByMf(pallets.data)
+    : null
+
   return (
     <div className="stack">
       <Card title="Ship products" subtitle="Initiate transfer of pallets or items to a licensed partner."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !pallets.data?.length ? <Empty icon="📦" title="No products to ship">Products you own will appear here after you create or accept them.</Empty>
-          : pallets.data.map(p => (
-            <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
-                  <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
-                  <div className="muted small">ID: {short(p.palletId)}</div>
-                  <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} />
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  {p.status !== 1 && <Button size="sm" onClick={() => setTransferModal(p)}>Transfer</Button>}
-                </div>
-              </div>
-            </div>
-          ))}
+          : grouped ? grouped.map(([mfAddr, items]) => (
+            <MfGroup key={mfAddr} address={mfAddr} d={d}>
+              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} onTransfer={setTransferModal} />)}
+            </MfGroup>
+          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} onTransfer={setTransferModal} />)}
       </Card>
       {transferModal && (
         <TransferModal
@@ -145,6 +148,52 @@ export function V2TransferPanel({ role } = {}) {
       )}
     </div>
   )
+}
+
+function MfGroup({ address, d, children }) {
+  return (
+    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+      <div className="muted small" style={{ fontWeight: 600, marginBottom: 8 }}>From: {d.name(address)}</div>
+      {children}
+    </div>
+  )
+}
+
+function PalletCard({ p, s, d, onTransfer }) {
+  const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
+  return (
+    <div className="card" style={{ padding: 14, marginBottom: 8 }}>
+      <div className="row-between">
+        <div>
+          <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+          <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
+          <div className="muted small">ID: {short(p.palletId)}</div>
+          <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+            <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} />
+            {p.expiryDate && (
+              <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
+                {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="row" style={{ gap: 6 }}>
+          <HistoryButton palletId={p.palletId} productName={p.productName} />
+          {p.status !== 1 && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function groupByMf(pallets) {
+  const m = new Map()
+  for (const p of pallets) {
+    const k = p.manufacturer.toLowerCase()
+    if (!m.has(k)) m.set(k, [])
+    m.get(k).push(p)
+  }
+  return [...m.entries()]
 }
 
 function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases }) {
@@ -178,7 +227,7 @@ function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases 
 
   return (
     <span style={{
-      display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12,
+      display: 'inline-block', padding: '2px 8px', borderRadius: 12,
       fontSize: 11, fontWeight: 600, color: '#fff', background: color,
     }}>
       {label}
@@ -269,15 +318,14 @@ export function V2IncomingPanel() {
   const incoming = useLoad(async () => {
     const ids = await reader().ptv2.getPendingTransferIds()
     if (!ids.length) return []
-    const result = []
-    for (const id of ids) {
+    const checks = await Promise.all(ids.map(async id => {
       const pt = await reader().ptv2.getPendingTransfer(id)
-      if (pt.to.toLowerCase() !== s.address.toLowerCase()) continue
+      if (pt.to.toLowerCase() !== s.address.toLowerCase()) return null
       let pallet
-      try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { continue }
-      result.push({ itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber })
-    }
-    return result
+      try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { return null }
+      return { itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber }
+    }))
+    return checks.filter(Boolean)
   }, [s.address])
 
   async function acceptIncoming(itemId) {
@@ -302,6 +350,7 @@ export function V2IncomingPanel() {
                   <div className="muted small">ID: {short(t.itemId)}</div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
+                  <HistoryButton palletId={t.palletId} productName={t.productName} />
                   <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
                 </div>
               </div>

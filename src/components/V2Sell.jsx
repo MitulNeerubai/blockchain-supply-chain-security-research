@@ -2,26 +2,12 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
-import { short, fmtDate } from '../lib/format'
-import { getProof, deserializePallet } from '../lib/merkle'
-import { loadPalletTree, savePalletTree } from '../lib/v2store'
-import { fetchPlainJSON } from '../lib/ipfs'
+import { short } from '../lib/format'
+import { getProof } from '../lib/merkle'
+import { loadPalletTree } from '../lib/v2store'
+import { ensureTree } from './V2Transfer'
+import { HistoryButton } from './V2History'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
-
-async function ensureTree(palletId, ipfsCID) {
-  let tree = loadPalletTree(palletId)
-  if (tree) return tree
-  if (!ipfsCID) return null
-  try {
-    const data = await fetchPlainJSON(ipfsCID)
-    if (data) {
-      tree = deserializePallet(data)
-      savePalletTree(palletId, data)
-      return tree
-    }
-  } catch {}
-  return null
-}
 
 export function V2SellPanel() {
   const s = useSession()
@@ -34,35 +20,39 @@ export function V2SellPanel() {
     if (!allIds.length) return []
     const rows = await Promise.all(allIds.map(id => reader().ptv2.getPallet(id)))
     const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
-    const result = []
-    for (const p of normed) {
+
+    const owned = []
+    await Promise.all(normed.map(async p => {
+      const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
+      if (owner.toLowerCase() === s.address.toLowerCase()) {
+        const tree = await ensureTree(p.palletId, p.ipfsCID)
+        if (tree) {
+          p.totalUnits = (tree.units || []).length
+          p.expiryDate = tree.productDetails?.expiryDate || null
+          owned.push(p)
+        }
+        return
+      }
       const tree = await ensureTree(p.palletId, p.ipfsCID)
-      if (!tree) continue
-      const units = tree.units || []
-      let unsold = 0
-      for (const u of units) {
-        const info = await reader().ptv2.getSaleInfo(u.id)
-        if (Number(info.count) === 0) unsold++
+      if (!tree) return
+      const cases = tree.cases || []
+      const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)))
+      if (checks.some(o => o.toLowerCase() === s.address.toLowerCase())) {
+        p.totalUnits = (tree.units || []).length
+        p.expiryDate = tree.productDetails?.expiryDate || null
+        owned.push(p)
       }
-      if (unsold > 0) {
-        p.unsoldCount = unsold
-        p.totalUnits = units.length
-        result.push(p)
-      }
-    }
-    return result
+    }))
+    return owned
   }, [s.address])
 
   async function markSold(palletId, unit) {
     const tree = loadPalletTree(palletId)
     if (!tree) { alert('Tree data not found.'); return }
-
     const proof = getProof(tree, unit.id)
     await run('v2sell:' + unit.id.slice(0, 10), () => s.write.ptv2.markSold(
       palletId, unit.id, proof.level, proof.parentId, proof.proof
-    ), {
-      success: 'Unit marked as sold.',
-    })
+    ), { success: 'Unit marked as sold.' })
   }
 
   return (
@@ -71,17 +61,28 @@ export function V2SellPanel() {
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !pallets.data?.length ? <Empty icon="🏪" title="No unsold units">All units have been sold, or no pallet data is available.</Empty>
-          : pallets.data.map(p => (
-            <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
-                  <div className="muted small">{p.unsoldCount} unsold / {p.totalUnits} total units - by {d.name(p.manufacturer)}</div>
+          : pallets.data.map(p => {
+            const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
+            return (
+              <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+                <div className="row-between">
+                  <div>
+                    <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+                    <div className="muted small">{p.totalUnits} units - by {d.name(p.manufacturer)}</div>
+                    {p.expiryDate && (
+                      <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
+                        {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <HistoryButton palletId={p.palletId} productName={p.productName} />
+                    <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
+                  </div>
                 </div>
-                <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
               </div>
-            </div>
-          ))}
+            )
+          })}
       </Card>
       {sellModal && <SellModal pallet={sellModal} onSell={markSold} busy={busy} onClose={() => setSellModal(null)} onDone={pallets.reload} />}
     </div>
@@ -102,21 +103,14 @@ export function V2SoldPanel() {
       const tree = await ensureTree(p.palletId, p.ipfsCID)
       if (!tree) continue
       const units = tree.units || []
+      const infos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id)))
       const soldUnits = []
-      for (const u of units) {
-        const info = await reader().ptv2.getSaleInfo(u.id)
+      infos.forEach((info, i) => {
         if (Number(info.count) > 0) {
-          soldUnits.push({
-            id: u.id,
-            count: Number(info.count),
-            firstSeller: info.firstSeller,
-            firstSaleTime: Number(info.firstSaleTime),
-          })
+          soldUnits.push({ id: units[i].id, count: Number(info.count), firstSeller: info.firstSeller, firstSaleTime: Number(info.firstSaleTime) })
         }
-      }
-      if (soldUnits.length > 0) {
-        result.push({ ...p, soldUnits })
-      }
+      })
+      if (soldUnits.length > 0) result.push({ ...p, soldUnits })
     }
     return result
   }, [s.address])
@@ -129,7 +123,10 @@ export function V2SoldPanel() {
           : !sold.data?.length ? <Empty icon="✅" title="No sold items yet">Sold units will appear here after you mark them.</Empty>
           : sold.data.map(p => (
             <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+              <div className="row-between">
+                <div><b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span></div>
+                <HistoryButton palletId={p.palletId} productName={p.productName} />
+              </div>
               <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
               {p.soldUnits.map((u, i) => (
                 <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
@@ -137,11 +134,9 @@ export function V2SoldPanel() {
                     <span className="small">Unit {i + 1}</span>
                     <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
                   </div>
-                  <div>
-                    <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
-                      {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
-                    </span>
-                  </div>
+                  <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
+                    {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
+                  </span>
                 </div>
               ))}
             </div>
@@ -158,19 +153,20 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
   const units = tree?.units || []
 
   useEffect(() => {
-    units.forEach(u => checkSale(u.id))
+    Promise.all(units.map(u =>
+      reader().ptv2.getSaleInfo(u.id).then(info =>
+        ({ id: u.id, count: Number(info.count), seller: info.firstSeller, time: Number(info.firstSaleTime) })
+      ).catch(() => null)
+    )).then(results => {
+      const map = {}
+      for (const r of results) if (r) map[r.id] = r
+      setSaleInfo(map)
+    })
   }, [])
 
-  async function checkSale(unitId) {
-    try {
-      const info = await reader().ptv2.getSaleInfo(unitId)
-      setSaleInfo(prev => ({ ...prev, [unitId]: { count: Number(info.count), seller: info.firstSeller, time: Number(info.firstSaleTime) } }))
-    } catch {}
-  }
-
   const unsoldUnits = units.filter(u => {
-    const info = saleInfo[u.id]
     if (justSold[u.id]) return false
+    const info = saleInfo[u.id]
     if (info && info.count > 0) return false
     return true
   })
@@ -178,7 +174,6 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
   async function handleSell(unit) {
     await onSell(pallet.palletId, unit)
     setJustSold(prev => ({ ...prev, [unit.id]: true }))
-    checkSale(unit.id)
   }
 
   const handleClose = () => {
@@ -190,19 +185,16 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
     <Modal title={`Sell units - ${pallet.productName}`} onClose={handleClose} width={600}>
       <p className="muted small" style={{ marginBottom: 12 }}>Select a unit to sell. It will be removed from the list once sold.</p>
       <div style={{ maxHeight: 400, overflow: 'auto' }}>
-        {unsoldUnits.length === 0 ? (
+        {Object.keys(saleInfo).length === 0 && units.length > 0 ? <Loading /> :
+        unsoldUnits.length === 0 ? (
           <Empty icon="✅" title="All units sold">Every unit in this pallet has been marked as sold.</Empty>
-        ) : unsoldUnits.map((u, i) => (
+        ) : unsoldUnits.map(u => (
           <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
               <span>Unit {units.indexOf(u) + 1}</span>
               <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
             </div>
-            <div className="row" style={{ gap: 6 }}>
-              <Button size="sm" variant="success" loading={busy === 'v2sell:' + u.id.slice(0, 10)} onClick={() => handleSell(u)}>
-                Sell
-              </Button>
-            </div>
+            <Button size="sm" variant="success" loading={busy === 'v2sell:' + u.id.slice(0, 10)} onClick={() => handleSell(u)}>Sell</Button>
           </div>
         ))}
       </div>

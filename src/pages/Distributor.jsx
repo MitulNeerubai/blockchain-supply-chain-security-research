@@ -28,7 +28,7 @@ export default function Distributor() {
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
-  const [tab, setTab] = useState('incoming')
+  const [tab, setTab] = useState('licences')
 
   const facts = {
     loading: standing.loading || partners.loading,
@@ -42,11 +42,11 @@ export default function Distributor() {
       <LicenceStrip standing={standing} />
 
       <Tabs value={tab} onChange={setTab} tabs={[
+        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'ship', label: 'Ship', icon: '🚚' },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

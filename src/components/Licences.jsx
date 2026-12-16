@@ -344,7 +344,7 @@ export function LicencePanel({ standing, onChange }) {
                             <div className="row" style={{ gap: 6, marginTop: 6, justifyContent: 'flex-end' }}>
                               <input className="input" type="number" min="1" max="3650" value={extendDays} onChange={e => setExtendDays(e.target.value)} style={{ width: 80 }} />
                               <span className="faint small">days</span>
-                              <Button size="sm" loading={busy === 'revoke:' + c.id || busy === 'reissue:' + c.holder} disabled={!!busy || !(Number(extendDays) >= 1)} onClick={() => extend(c)}>Confirm</Button>
+                              <Button size="sm" loading={busy === 'extend:' + c.id || busy === 'reissue:' + c.holder} disabled={!!busy || !(Number(extendDays) >= 1)} onClick={() => extend(c)}>Confirm</Button>
                               <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => setExtendId(null)}>Cancel</Button>
                             </div>
                           )}

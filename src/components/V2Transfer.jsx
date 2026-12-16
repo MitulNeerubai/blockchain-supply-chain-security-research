@@ -419,7 +419,7 @@ export function V2IncomingPanel() {
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={t.palletId} productName={t.productName} />
             <HistoryButton palletId={t.palletId} productName={t.productName} />
-            <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
+            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + t.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
           </div>
         </div>
       </div>
@@ -432,7 +432,7 @@ export function V2IncomingPanel() {
         actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
         {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
           : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
-          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+          : grouped ? grouped.map(([addr, items]) => (
             <MfGroup key={addr} address={addr} d={d}>
               {items.map(renderItem)}
             </MfGroup>

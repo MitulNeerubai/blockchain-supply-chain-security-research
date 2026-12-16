@@ -244,9 +244,20 @@ export function V2PalletForm({ onCommitted }) {
   )
 }
 
+const HIDDEN_KEY = 'v2-hidden-pallets'
+function getHiddenPallets() {
+  try { return JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]') } catch { return [] }
+}
+function hidePallet(id) {
+  const list = getHiddenPallets()
+  if (!list.includes(id)) { list.push(id); localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)) }
+}
+
 export function V2PalletList({ address, onLoaded, refreshKey }) {
   const s = useSession()
   const d = useDirectory()
+  const [hidden, setHidden] = useState(() => getHiddenPallets())
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
@@ -265,17 +276,25 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     return result
   }, [address, refreshKey])
 
-  useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
+  const visible = pallets.data?.filter(p => !hidden.includes(p.palletId))
+  useEffect(() => { if (visible) onLoaded?.(visible.length) }, [visible])
 
   const [qrPallet, setQrPallet] = useState(null)
 
+  function confirmDelete() {
+    if (!deleteTarget) return
+    hidePallet(deleteTarget.palletId)
+    setHidden(getHiddenPallets())
+    setDeleteTarget(null)
+  }
+
   if (pallets.loading) return <Loading />
   if (pallets.error) return <Alert type="error">{pallets.error}</Alert>
-  if (!pallets.data?.length) return <Empty icon="📦" title="No pallets yet">Create your first pallet above.</Empty>
+  if (!visible?.length) return <Empty icon="📦" title="No pallets yet">Create your first pallet above.</Empty>
 
   return (
     <>
-      {pallets.data.map(p => {
+      {visible.map(p => {
         const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
         const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / 86400000) : null
         const isMe = p.holder?.toLowerCase() === address.toLowerCase()
@@ -320,6 +339,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
                 <HistoryButton palletId={p.palletId} productName={p.productName} />
                 <Button size="sm" variant="ghost" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) exportPalletJSON(tree); else alert('Tree data not found in this browser. It was created in another session.') }}>Export</Button>
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
+                <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
           </div>
@@ -327,6 +347,19 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
       })}
       <Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>
       {qrPallet && <PalletQRModal pallet={qrPallet} onClose={() => setQrPallet(null)} />}
+      {deleteTarget && (
+        <Modal title="Delete product" onClose={() => setDeleteTarget(null)} width={480}>
+          <div className="stack" style={{ gap: 12 }}>
+            <Alert type="warning">This product cannot be deleted from the blockchain. The on-chain record will remain permanently.</Alert>
+            <p>Are you sure you want to remove <b>{deleteTarget.productName}</b> (Batch: {deleteTarget.batchNumber}) from your dashboard?</p>
+            <p className="muted small">This only hides it from your view. The pallet and its data remain on-chain and can still be verified by others.</p>
+            <div className="row-between">
+              <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+              <Button variant="danger" onClick={confirmDelete}>Remove from dashboard</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }

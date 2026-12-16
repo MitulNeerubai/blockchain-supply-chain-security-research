@@ -27,7 +27,7 @@ export default function Retailer() {
   const standing = useStanding()
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
-  const [tab, setTab] = useState('incoming')
+  const [tab, setTab] = useState('licences')
 
   const facts = {
     loading: standing.loading,
@@ -40,11 +40,11 @@ export default function Retailer() {
       <LicenceStrip standing={standing} />
 
       <Tabs value={tab} onChange={setTab} tabs={[
+        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
-        { id: 'sell', label: 'Sell', icon: '🛒' },
+        { id: 'sell', label: 'Products', icon: '🛒' },
         { id: 'sold', label: 'Sold', icon: '✅' },
         { id: 'returns', label: 'Returns', icon: '↩' },
-        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

@@ -16,7 +16,7 @@ export default function Manufacturer() {
   const partners = useActiveLicensees()
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const { run, busy } = useTx()
-  const [tab, setTab] = useState('products')
+  const [tab, setTab] = useState('licences')
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey(k => k + 1)
@@ -39,10 +39,10 @@ export default function Manufacturer() {
       </div>
 
       <Tabs value={tab} onChange={setTab} tabs={[
+        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'products', label: 'Products', icon: '📦' },
         { id: 'ship', label: 'Ship', icon: '🚚' },
         { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'returns', label: 'Returns / Recall', icon: '↩' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />

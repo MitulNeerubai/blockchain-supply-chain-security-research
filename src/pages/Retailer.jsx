@@ -5,7 +5,7 @@ import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicenceStrip, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
-import { V2SellPanel } from '../components/V2Sell'
+import { V2SellPanel, V2SoldPanel } from '../components/V2Sell'
 import { V2IncomingPanel } from '../components/V2Transfer'
 import { V2ReturnPanel } from '../components/V2Return'
 
@@ -26,6 +26,7 @@ export default function Retailer() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'sell', label: 'Sell', icon: '🛒' },
+        { id: 'sold', label: 'Sold', icon: '✅' },
         { id: 'incoming', label: 'Incoming', icon: '📥' },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'licences', label: 'Licences', icon: '🪪' },
@@ -33,6 +34,7 @@ export default function Retailer() {
       ]} />
 
       {tab === 'sell' && <V2SellPanel />}
+      {tab === 'sold' && <V2SoldPanel />}
       {tab === 'incoming' && <V2IncomingPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (

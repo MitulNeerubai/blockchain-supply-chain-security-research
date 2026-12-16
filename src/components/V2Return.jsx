@@ -39,15 +39,22 @@ export function V2ReturnPanel() {
       const tree = await ensureTree(p.palletId, p.ipfsCID)
       if (!tree) continue
 
-      const palletOwner = await reader().ptv2.getItemOwner(p.palletId)
-      if (palletOwner === s.address && p.manufacturer !== s.address) {
+      const palletOwner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
+      if (palletOwner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
         items.push({ palletId: p.palletId, itemId: p.palletId, level: 0, productName: p.productName, manufacturer: p.manufacturer, label: 'Pallet' })
       }
 
       for (const c of tree.cases || []) {
-        const owner = await reader().ptv2.getItemOwner(c.id)
-        if (owner === s.address) {
+        const owner = await reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)
+        if (owner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
           items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: 'Case' })
+        }
+      }
+
+      for (const b of tree.boxes || []) {
+        const owner = await reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId)
+        if (owner.toLowerCase() === s.address.toLowerCase() && p.manufacturer.toLowerCase() !== s.address.toLowerCase()) {
+          items.push({ palletId: p.palletId, itemId: b.id, level: 2, productName: p.productName, manufacturer: p.manufacturer, label: 'Box' })
         }
       }
     }

@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useSession, useTx, useLoad } from '../lib/app'
-import { buildPallet, generateMfSecret, getProof, levelLabel } from '../lib/merkle'
+import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, exportPalletJSON, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
+import { uploadPlainJSON } from '../lib/ipfs'
 import { short } from '../lib/format'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
 const DEFAULT_FORM = {
-  name: '', batch: '', numCases: '3', numBoxes: '2', numUnits: '5',
+  name: '', batch: '', numCases: '', numBoxes: '', numUnits: '',
   ingredients: '', storageTemp: '', expiryDate: '', certifications: '', customCert: '',
   servingSize: '', calories: '', protein: '', fat: '', carbs: '', sodium: '',
   fiber: '', sugar: '', cholesterol: '',
@@ -86,13 +87,21 @@ export function V2PalletForm({ onCommitted }) {
         },
       }
 
+      const ipfsData = serializePallet(pallet)
+      let ipfsCID = ''
+      try {
+        ipfsCID = await uploadPlainJSON(s.signer, ipfsData)
+      } catch (err) {
+        console.warn('IPFS upload failed, committing without CID:', err)
+      }
+
       setBuilding(false)
       await run('v2commit', () => s.write.ptv2.commitPallet(
         pallet.palletId, pallet.merkleRoot,
         pallet.numCases, pallet.numBoxes, pallet.numUnits,
-        pallet.productName, pallet.batchNumber
+        pallet.productName, pallet.batchNumber, ipfsCID
       ), {
-        success: `Pallet committed (${totalUnits} units, root on-chain).`,
+        success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', tree on IPFS' : ''}).`,
         onDone: () => {
           savePalletTree(pallet.palletId, pallet)
           setLastPallet(pallet)

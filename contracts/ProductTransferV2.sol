@@ -28,6 +28,7 @@ contract ProductTransferV2 {
         uint32  numUnits;
         string  productName;
         string  batchNumber;
+        string  ipfsCID;
     }
 
     struct TransferItem {
@@ -46,6 +47,7 @@ contract ProductTransferV2 {
         uint256 committedAt;
         string  productName;
         string  batchNumber;
+        string  ipfsCID;
     }
 
     mapping(bytes32 => PalletCommitment) private _pallets;
@@ -69,7 +71,7 @@ contract ProductTransferV2 {
     event PalletCommitted(
         bytes32 indexed palletId, address indexed manufacturer,
         bytes32 merkleRoot, uint32 numCases, uint32 numBoxes, uint32 numUnits,
-        string productName, string batchNumber
+        string productName, string batchNumber, string ipfsCID
     );
     event PalletsBatchCommitted(address indexed manufacturer, uint256 count);
     event ItemTransferred(
@@ -83,6 +85,10 @@ contract ProductTransferV2 {
     event ItemSold(
         bytes32 indexed itemId, bytes32 indexed palletId,
         address indexed retailer, bool duplicate
+    );
+    event ItemReturned(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed from, address to, uint8 level, string reason
     );
 
     constructor(address _credRegistry, address _didRegistry, address _auditLog) {
@@ -100,7 +106,8 @@ contract ProductTransferV2 {
         uint32  numBoxes,
         uint32  numUnits,
         string calldata productName,
-        string calldata batchNumber
+        string calldata batchNumber,
+        string calldata ipfsCID
     ) external {
         require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2: only Manufacturers");
         require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
@@ -109,7 +116,7 @@ contract ProductTransferV2 {
         require(merkleRoot != bytes32(0), "V2: empty root");
         require(numUnits > 0, "V2: no units");
 
-        _storePallet(palletId, merkleRoot, numCases, numBoxes, numUnits, productName, batchNumber);
+        _storePallet(palletId, merkleRoot, numCases, numBoxes, numUnits, productName, batchNumber, ipfsCID);
         auditLog.logAction(msg.sender, "PALLET_COMMITTED", "");
     }
 
@@ -124,7 +131,7 @@ contract ProductTransferV2 {
             require(_pallets[p.palletId].manufacturer == address(0), "V2: pallet already committed");
             require(p.merkleRoot != bytes32(0), "V2: empty root");
             require(p.numUnits > 0, "V2: no units");
-            _storePallet(p.palletId, p.merkleRoot, p.numCases, p.numBoxes, p.numUnits, p.productName, p.batchNumber);
+            _storePallet(p.palletId, p.merkleRoot, p.numCases, p.numBoxes, p.numUnits, p.productName, p.batchNumber, p.ipfsCID);
         }
 
         auditLog.logAction(msg.sender, "PALLETS_BATCH_COMMITTED", "");
@@ -134,7 +141,8 @@ contract ProductTransferV2 {
     function _storePallet(
         bytes32 palletId, bytes32 merkleRoot,
         uint32 numCases, uint32 numBoxes, uint32 numUnits,
-        string calldata productName, string calldata batchNumber
+        string calldata productName, string calldata batchNumber,
+        string calldata ipfsCID
     ) private {
         _pallets[palletId] = PalletCommitment({
             palletId:    palletId,
@@ -145,7 +153,8 @@ contract ProductTransferV2 {
             manufacturer: msg.sender,
             committedAt: block.timestamp,
             productName: productName,
-            batchNumber: batchNumber
+            batchNumber: batchNumber,
+            ipfsCID:     ipfsCID
         });
         _allPalletIds.push(palletId);
         _mfPallets[msg.sender].push(palletId);
@@ -153,7 +162,7 @@ contract ProductTransferV2 {
 
         emit PalletCommitted(
             palletId, msg.sender, merkleRoot,
-            numCases, numBoxes, numUnits, productName, batchNumber
+            numCases, numBoxes, numUnits, productName, batchNumber, ipfsCID
         );
     }
 
@@ -289,6 +298,42 @@ contract ProductTransferV2 {
 
         auditLog.logAction(msg.sender, duplicate ? "DUPLICATE_SALE" : "ITEM_SOLD", "");
         emit ItemSold(itemId, palletId, msg.sender, duplicate);
+    }
+
+    // ── Return (reverse transfer up the supply chain) ────────────────────────
+
+    function returnItem(
+        bytes32 palletId,
+        bytes32 itemId,
+        uint8   level,
+        bytes32 parentId,
+        bytes32[] calldata proof,
+        address to,
+        string calldata reason
+    ) external {
+        PalletCommitment storage p = _pallets[palletId];
+        require(p.manufacturer != address(0), "V2: pallet not found");
+        require(to != address(0) && to != msg.sender, "V2: invalid recipient");
+        require(bytes(reason).length > 0, "V2: reason required");
+
+        _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
+
+        address itemOwner = _owners[itemId];
+        require(itemOwner == msg.sender, "V2: not the item owner");
+
+        if (to == p.manufacturer) {
+            require(credRegistry.isCredentialValid(to), "V2: manufacturer credential invalid");
+        } else {
+            require(
+                credRegistry.isLicensedBy(to, p.manufacturer),
+                "V2: recipient not in manufacturer supply chain"
+            );
+        }
+
+        _owners[itemId] = to;
+
+        auditLog.logAction(msg.sender, "ITEM_RETURNED", reason);
+        emit ItemReturned(palletId, itemId, msg.sender, to, level, reason);
     }
 
     // ── Views ───────────────────────────────────────────────────────────────

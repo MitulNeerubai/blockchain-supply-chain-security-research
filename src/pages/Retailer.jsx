@@ -6,6 +6,7 @@ import { LicenceApply, LicenceBanner, LicenceStrip, useStanding } from '../compo
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2SellPanel } from '../components/V2Sell'
+import { V2ReturnPanel } from '../components/V2Return'
 
 export default function Retailer() {
   const s = useSession()
@@ -24,11 +25,13 @@ export default function Retailer() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'sell', label: 'Sell', icon: '🛒' },
+        { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
       {tab === 'sell' && <V2SellPanel />}
+      {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (
         <div className="stack">
           <LicenceBanner standing={standing} />

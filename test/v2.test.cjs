@@ -44,11 +44,11 @@ function makePallet(mfSecret, serial = 1, structure = { numCases: 3, numBoxes: 2
   return buildPallet(mfSecret, serial, structure, "Beef Pallet", `BP-${serial}`);
 }
 
-async function commitPallet(ptv2, mf, pallet) {
+async function commitPallet(ptv2, mf, pallet, ipfsCID = "QmTestCID123") {
   const tx = await ptv2.connect(mf).commitPallet(
     pallet.palletId, pallet.merkleRoot,
     pallet.numCases, pallet.numBoxes, pallet.numUnits,
-    pallet.productName, pallet.batchNumber
+    pallet.productName, pallet.batchNumber, ipfsCID
   );
   return tx;
 }
@@ -129,7 +129,7 @@ describe("ProductTransferV2 - commitPallet", () => {
     await expect(tx).to.emit(f.ptv2, "PalletCommitted")
       .withArgs(pallet.palletId, f.mf.address, pallet.merkleRoot,
         pallet.numCases, pallet.numBoxes, pallet.numUnits,
-        pallet.productName, pallet.batchNumber);
+        pallet.productName, pallet.batchNumber, "QmTestCID123");
 
     const stored = await f.ptv2.getPallet(pallet.palletId);
     expect(stored.merkleRoot).to.equal(pallet.merkleRoot);
@@ -138,6 +138,7 @@ describe("ProductTransferV2 - commitPallet", () => {
     expect(stored.numBoxes).to.equal(pallet.numBoxes);
     expect(stored.numUnits).to.equal(pallet.numUnits);
     expect(stored.productName).to.equal("Beef Pallet");
+    expect(stored.ipfsCID).to.equal("QmTestCID123");
     expect(await f.ptv2.totalPallets()).to.equal(1n);
     expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
   });
@@ -146,10 +147,10 @@ describe("ProductTransferV2 - commitPallet", () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await expect(f.ptv2.connect(f.dt).commitPallet(
-      pallet.palletId, pallet.merkleRoot, pallet.numCases, pallet.numBoxes, pallet.numUnits, "X", "B"
+      pallet.palletId, pallet.merkleRoot, pallet.numCases, pallet.numBoxes, pallet.numUnits, "X", "B", ""
     )).to.be.revertedWith("V2: only Manufacturers");
     await expect(f.ptv2.connect(f.outsider).commitPallet(
-      pallet.palletId, pallet.merkleRoot, pallet.numCases, pallet.numBoxes, pallet.numUnits, "X", "B"
+      pallet.palletId, pallet.merkleRoot, pallet.numCases, pallet.numBoxes, pallet.numUnits, "X", "B", ""
     )).to.be.revertedWith("V2: only Manufacturers");
   });
 
@@ -160,13 +161,13 @@ describe("ProductTransferV2 - commitPallet", () => {
     await expect(commitPallet(f.ptv2, f.mf, pallet))
       .to.be.revertedWith("V2: pallet already committed");
     await expect(f.ptv2.connect(f.mf).commitPallet(
-      ethers.id("new"), ethers.ZeroHash, 1, 1, 1, "X", "B"
+      ethers.id("new"), ethers.ZeroHash, 1, 1, 1, "X", "B", ""
     )).to.be.revertedWith("V2: empty root");
     await expect(f.ptv2.connect(f.mf).commitPallet(
-      ethers.id("new"), ethers.id("root"), 1, 1, 0, "X", "B"
+      ethers.id("new"), ethers.id("root"), 1, 1, 0, "X", "B", ""
     )).to.be.revertedWith("V2: no units");
     await expect(f.ptv2.connect(f.mf).commitPallet(
-      ethers.id("new"), ethers.id("root"), 1, 1, 1, "", "B"
+      ethers.id("new"), ethers.id("root"), 1, 1, 1, "", "B", ""
     )).to.be.revertedWith("V2: empty product name");
   });
 });
@@ -178,7 +179,7 @@ describe("ProductTransferV2 - batchCommitPallets", () => {
     const p2 = makePallet(f.mfSecret, 2);
     const p3 = makePallet(f.mfSecret, 3);
 
-    const toInput = p => ({ palletId: p.palletId, merkleRoot: p.merkleRoot, numCases: p.numCases, numBoxes: p.numBoxes, numUnits: p.numUnits, productName: p.productName, batchNumber: p.batchNumber });
+    const toInput = p => ({ palletId: p.palletId, merkleRoot: p.merkleRoot, numCases: p.numCases, numBoxes: p.numBoxes, numUnits: p.numUnits, productName: p.productName, batchNumber: p.batchNumber, ipfsCID: "QmBatch" });
     const tx = await f.ptv2.connect(f.mf).batchCommitPallets(
       [toInput(p1), toInput(p2), toInput(p3)]
     );
@@ -767,5 +768,133 @@ describe("ProductTransferV2 - views", () => {
     );
 
     expect(await f.ptv2.getItemPallet(pallet.cases[0].id)).to.equal(pallet.palletId);
+  });
+});
+
+describe("ProductTransferV2 - returnItem", () => {
+  it("DS returns pallet to MF with a reason", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    // MF -> DS
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
+
+    // DS returns pallet to MF
+    const tx = await f.ptv2.connect(f.dt).returnItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Damaged in transit"
+    );
+    await expect(tx).to.emit(f.ptv2, "ItemReturned")
+      .withArgs(pallet.palletId, pallet.palletId, f.dt.address, f.mf.address, LEVEL_PALLET, "Damaged in transit");
+
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
+  });
+
+  it("RT returns case to DS", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    // MF -> DS
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    // DS -> RT: case 0
+    const c0 = getProof(pallet, pallet.cases[0].id);
+    await f.ptv2.connect(f.dt).transferItem(
+      pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof, f.rt.address
+    );
+    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.rt.address);
+
+    // RT returns case 0 to DS
+    await f.ptv2.connect(f.rt).returnItem(
+      pallet.palletId, pallet.cases[0].id, c0.level, c0.parentId, c0.proof,
+      f.dt.address, "Quality issue"
+    );
+    expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.dt.address);
+  });
+
+  it("blocks return without a reason", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    await expect(f.ptv2.connect(f.dt).returnItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, ""
+    )).to.be.revertedWith("V2: reason required");
+  });
+
+  it("blocks return by non-owner", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    // RT tries to return the pallet (owned by DS)
+    await expect(f.ptv2.connect(f.rt).returnItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Not mine"
+    )).to.be.revertedWith("V2: not the item owner");
+  });
+
+  it("blocks return to party outside manufacturer supply chain", async () => {
+    const f = await fullChainV2();
+    // Set up an outsider with a DID but not licensed by this MF
+    await f.did.connect(f.mf2).registerDID("Manufacturer", "Other Mfg");
+    await f.cred.connect(f.lg).issueCredential(f.mf2, await expiry());
+
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+
+    // DS tries to return to mf2 (not in this pallet's supply chain)
+    await expect(f.ptv2.connect(f.dt).returnItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf2.address, "Wrong manufacturer"
+    )).to.be.revertedWith("V2: recipient not in manufacturer supply chain");
+  });
+
+  it("returned item can be re-transferred", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    // MF -> DS -> return to MF -> re-send to DS
+    const pp = getProof(pallet, pallet.palletId);
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    await f.ptv2.connect(f.dt).returnItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      f.mf.address, "Recall"
+    );
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.mf.address);
+
+    // MF can re-transfer the returned pallet
+    await f.ptv2.connect(f.mf).transferItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof, f.dt.address
+    );
+    expect(await f.ptv2.getItemOwner(pallet.palletId)).to.equal(f.dt.address);
   });
 });

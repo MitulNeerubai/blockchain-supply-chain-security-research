@@ -25,6 +25,8 @@ const FAQ = [
   ['What happens when a licence is revoked or expires?', 'Transfers to that company are blocked on-chain. The contract checks that the sender holds a valid licence from the pallet\'s manufacturer before allowing any transfer.'],
   ['What does "verified" mean on a product page?', 'Scanning a product\'s QR code runs an on-chain Merkle proof that cryptographically proves the item belongs to a committed pallet. The verify page shows the manufacturer, current owner, and whether the unit has been sold (including duplicate sale detection).'],
   ['What is a Merkle proof?', 'Each pallet\'s full packaging hierarchy is committed as a Merkle tree root on-chain. When an item is transferred or verified, a proof is generated that mathematically proves the item belongs to the pallet - without storing every individual item on-chain. This keeps gas costs low while maintaining full traceability.'],
+  ['How do returns work?', 'A Distributor or Retailer can return items back up the supply chain using the Returns tab. Select the item, provide a reason (e.g. damaged, quality issue, recall), and confirm. The return is recorded on-chain and ownership transfers back to the upstream party. The returned item can then be re-transferred.'],
+  ['Where is product data stored?', 'On-chain: pallet ID, Merkle root, packaging counts, manufacturer address, transfer records and sale records. Off-chain (IPFS): the full Merkle tree with all IDs, product details (ingredients, nutrition, certifications, storage and expiry). The IPFS CID is stored on-chain so anyone scanning a QR code can fetch the proof and product details.'],
 ]
 
 export default function Guide() {

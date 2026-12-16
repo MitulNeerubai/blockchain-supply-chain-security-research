@@ -108,7 +108,7 @@ export function getMultiProof(pallet, itemIds) {
 }
 
 export function serializePallet(pallet) {
-  return {
+  const out = {
     palletId: pallet.palletId, merkleRoot: pallet.merkleRoot,
     productName: pallet.productName, batchNumber: pallet.batchNumber,
     numCases: pallet.numCases, numBoxes: pallet.numBoxes, numUnits: pallet.numUnits,
@@ -117,6 +117,8 @@ export function serializePallet(pallet) {
     boxes: pallet.boxes.map(b => ({ id: b.id, parentId: b.parentId, caseId: b.caseId })),
     units: pallet.units.map(u => ({ id: u.id, parentId: u.parentId, boxId: u.boxId, caseId: u.caseId })),
   }
+  if (pallet.productDetails) out.productDetails = pallet.productDetails
+  return out
 }
 
 export function deserializePallet(record) {

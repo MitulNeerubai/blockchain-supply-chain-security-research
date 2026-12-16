@@ -7,6 +7,7 @@ import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicen
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2TransferPanel } from '../components/V2Transfer'
+import { V2ReturnPanel } from '../components/V2Return'
 
 export default function Distributor() {
   const s = useSession()
@@ -28,12 +29,14 @@ export default function Distributor() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'ship', label: 'Ship', icon: '🚚' },
+        { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
       {tab === 'ship' && <V2TransferPanel />}
+      {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (
         <div className="stack">
           <LicenceBanner standing={standing} />

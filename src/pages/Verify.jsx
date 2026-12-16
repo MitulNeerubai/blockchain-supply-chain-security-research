@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { EXPLORER, CHAIN_NAME, reader } from '../lib/chain'
 import { useDirectory } from '../lib/app'
 import { errMsg, fmtDate, short } from '../lib/format'
-import { getProof, levelLabel } from '../lib/merkle'
-import { loadPalletTree, importPalletJSON } from '../lib/v2store'
+import { getProof, levelLabel, deserializePallet } from '../lib/merkle'
+import { loadPalletTree, importPalletJSON, savePalletTree } from '../lib/v2store'
+import { fetchPlainJSON, IPFS_GATEWAY } from '../lib/ipfs'
 import { Alert, Button, Card, CompanyLink, Loading } from '../components/ui'
 import { ScanButton } from '../components/QRScanner'
 
@@ -60,8 +61,22 @@ function VerifyV2({ palletId, itemId }) {
     setState({ loading: true, err: '', result: null })
     setDetails(null)
     try {
-      const tree = loadPalletTree(palletId)
-      if (!tree) { setState({ loading: false, err: 'Pallet tree data not found in this browser. Import the pallet JSON file to verify.', result: null }); return }
+      let tree = loadPalletTree(palletId)
+
+      if (!tree) {
+        const pallet = await reader().ptv2.getPallet(palletId)
+        if (pallet.manufacturer !== '0x0000000000000000000000000000000000000000' && pallet.ipfsCID) {
+          try {
+            const data = await fetchPlainJSON(pallet.ipfsCID)
+            tree = deserializePallet(data)
+            savePalletTree(palletId, data)
+          } catch (err) {
+            console.warn('IPFS fetch failed:', err)
+          }
+        }
+      }
+
+      if (!tree) { setState({ loading: false, err: 'Pallet tree data not found. No IPFS record available. Import the pallet JSON file to verify.', result: null }); return }
 
       if (tree.productDetails) setDetails(tree.productDetails)
 

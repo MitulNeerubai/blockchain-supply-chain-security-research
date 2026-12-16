@@ -8,7 +8,7 @@ import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
-import { HistoryButton, VerifyChainButton } from './V2History'
+import { VerifyChainButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
@@ -191,10 +191,27 @@ export function V2TransferPanel({ role } = {}) {
   )
 }
 
-export function MfGroup({ address, d, children }) {
+export function MfGroup({ address, d, children, count }) {
+  const who = d.get(address)
+  const name = who?.company || d.name(address)
+  const role = who?.role || 'Partner'
+  const initial = name.charAt(0).toUpperCase()
+  const colors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
+  const color = colors[address.charCodeAt(address.length - 1) % colors.length]
   return (
-    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-      <div className="muted small" style={{ fontWeight: 600, marginBottom: 8 }}>From: {d.name(address)}</div>
+    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <div style={{ width: 36, height: 36, borderRadius: '50%', background: color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 16, flexShrink: 0 }}>{initial}</div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 600 }}>{name}</div>
+          <div className="muted small">{role}</div>
+        </div>
+        {count != null && (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 600, color: '#fff', background: '#10b981' }}>
+            Active {count}
+          </span>
+        )}
+      </div>
       {children}
     </div>
   )
@@ -221,7 +238,6 @@ function PalletCard({ p, s, d, onTransfer }) {
         </div>
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
-          <HistoryButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
           {p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases) && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
         </div>
@@ -408,18 +424,23 @@ export function V2IncomingPanel() {
   const grouped = incoming.data ? groupByFrom(incoming.data) : null
 
   function renderItem(t) {
+    const levelName = ['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'
     return (
-      <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+      <div key={t.itemId} className="card" style={{ padding: 12, marginBottom: 8 }}>
         <div className="row-between">
           <div>
-            <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
-            <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
-            <div className="muted small">ID: {short(t.itemId)}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <b>{t.productName}</b>
+              <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>In transit</span>
+            </div>
+            <div className="muted small" style={{ marginTop: 2 }}>
+              In transit {d.name(t.from)} &rarr; {d.name(s.address)} - {d.name(t.from)} - Qty {t.level === 0 ? '1 pallet' : `1 ${levelName.toLowerCase()}`} - Batch {t.batchNumber}
+            </div>
+            <div className="muted small">Level: {levelName} - ID: {short(t.itemId)}</div>
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={t.palletId} productName={t.productName} />
-            <HistoryButton palletId={t.palletId} productName={t.productName} />
-            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + t.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
+            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + t.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept shipment</Button>
           </div>
         </div>
       </div>
@@ -428,12 +449,12 @@ export function V2IncomingPanel() {
 
   return (
     <div className="stack">
-      <Card title="Incoming transfers" subtitle="Shipments waiting for you to accept."
+      <Card title="Incoming shipments" subtitle="One box per sender. Includes products sent to you. Accept to take custody."
         actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
         {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
           : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
           : grouped ? grouped.map(([addr, items]) => (
-            <MfGroup key={addr} address={addr} d={d}>
+            <MfGroup key={addr} address={addr} d={d} count={items.length}>
               {items.map(renderItem)}
             </MfGroup>
           )) : incoming.data.map(renderItem)}

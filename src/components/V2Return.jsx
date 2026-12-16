@@ -5,7 +5,7 @@ import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, fmtDate } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
-import { HistoryButton, VerifyChainButton } from './V2History'
+import { VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
 
 export function ReturnButton({ palletId, itemId, level, productName, manufacturer }) {
@@ -130,7 +130,6 @@ export function V2ReturnPanel() {
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={item.palletId} productName={item.productName} />
-            <HistoryButton palletId={item.palletId} productName={item.productName} />
             <Button size="sm" variant="ghost" onClick={() => setReturnModal(item)}>Request return</Button>
           </div>
         </div>
@@ -303,7 +302,6 @@ export function V2RecallPanel() {
                 </div>
                 <div className="row" style={{ gap: 6 }}>
                   <VerifyChainButton palletId={item.palletId} productName={item.productName} />
-                  <HistoryButton palletId={item.palletId} productName={item.productName} />
                   <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
                 </div>
               </div>

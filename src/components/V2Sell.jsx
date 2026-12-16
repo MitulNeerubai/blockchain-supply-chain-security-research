@@ -6,7 +6,7 @@ import { short } from '../lib/format'
 import { getProof } from '../lib/merkle'
 import { loadPalletTree } from '../lib/v2store'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
-import { HistoryButton, VerifyChainButton } from './V2History'
+import { VerifyChainButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
@@ -74,7 +74,6 @@ export function V2SellPanel() {
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
-            <HistoryButton palletId={p.palletId} productName={p.productName} />
             <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />
             <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
           </div>
@@ -89,7 +88,7 @@ export function V2SellPanel() {
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !pallets.data?.length ? <Empty icon="🏪" title="No unsold units">All units have been sold, or no pallet data is available.</Empty>
-          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+          : grouped?.length ? grouped.map(([addr, items]) => (
             <MfGroup key={addr} address={addr} d={d}>
               {items.map(renderPallet)}
             </MfGroup>
@@ -135,7 +134,6 @@ export function V2SoldPanel() {
           <div><b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span></div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
-            <HistoryButton palletId={p.palletId} productName={p.productName} />
           </div>
         </div>
         <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
@@ -160,7 +158,7 @@ export function V2SoldPanel() {
         actions={<Button variant="ghost" size="sm" onClick={sold.reload}>Refresh</Button>}>
         {sold.loading ? <Loading /> : sold.error ? <Alert type="error">{sold.error}</Alert>
           : !sold.data?.length ? <Empty icon="✅" title="No sold items yet">Sold units will appear here after you mark them.</Empty>
-          : grouped.length > 1 ? grouped.map(([addr, items]) => (
+          : grouped?.length ? grouped.map(([addr, items]) => (
             <MfGroup key={addr} address={addr} d={d}>
               {items.map(renderSoldPallet)}
             </MfGroup>

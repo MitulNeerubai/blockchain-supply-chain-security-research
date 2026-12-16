@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
-import { reader, storeOwnWrappedKey } from '../lib/chain'
+import { reader, storeOwnWrappedKey, grantIPFSAccess } from '../lib/chain'
 import { useSession, useTx, useLoad } from '../lib/app'
 import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
-import { savePalletTree, saveMfSecret, loadMfSecret, exportPalletJSON, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
+import { savePalletTree, saveMfSecret, loadMfSecret, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
 import { uploadHybridJSON } from '../lib/ipfs'
 import { short } from '../lib/format'
 import { useDirectory } from '../lib/app'
-import { ensureTree } from './V2Transfer'
-import { HistoryButton, VerifyChainButton } from './V2History'
+import { useActiveLicensees } from './Licences'
+import { ensureTree, parseIpfsPointer } from './V2Transfer'
+import { VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
@@ -256,8 +257,12 @@ function hidePallet(id) {
 export function V2PalletList({ address, onLoaded, refreshKey }) {
   const s = useSession()
   const d = useDirectory()
+  const partners = useActiveLicensees()
+  const { run, busy } = useTx()
   const [hidden, setHidden] = useState(() => getHiddenPallets())
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [shipTarget, setShipTarget] = useState(null)
+  const [shipTo, setShipTo] = useState('')
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
@@ -286,6 +291,26 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     hidePallet(deleteTarget.palletId)
     setHidden(getHiddenPallets())
     setDeleteTarget(null)
+  }
+
+  async function shipPallet(pallet, to) {
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
+    if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
+    const ptr = parseIpfsPointer(p.ipfsCID)
+    let keyGranted = false
+    if (ptr) {
+      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
+      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+    }
+    const proof = getProof(tree, pallet.palletId)
+    await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
+      pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
+    ), {
+      success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
+        + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
+      onDone: () => { setShipTarget(null); setShipTo(''); pallets.reload() },
+    })
   }
 
   if (pallets.loading) return <Loading />
@@ -336,12 +361,21 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
               </div>
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
-                <HistoryButton palletId={p.palletId} productName={p.productName} />
-                <Button size="sm" variant="ghost" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) exportPalletJSON(tree); else alert('Tree data not found in this browser. It was created in another session.') }}>Export</Button>
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
+                {isMe && p.status !== 1 && <Button size="sm" onClick={() => { setShipTarget(shipTarget === p.palletId ? null : p.palletId); setShipTo(partners.data?.[0]?.holder || '') }}>Ship to DT</Button>}
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
+            {shipTarget === p.palletId && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                <select className="select" style={{ flex: 1 }} value={shipTo} onChange={e => setShipTo(e.target.value)}>
+                  <option value="">Select distributor...</option>
+                  {(partners.data || []).map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
+                </select>
+                <Button size="sm" disabled={!shipTo || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => shipPallet(p, shipTo)}>Ship</Button>
+                <Button size="sm" variant="ghost" onClick={() => setShipTarget(null)}>Cancel</Button>
+              </div>
+            )}
           </div>
         )
       })}

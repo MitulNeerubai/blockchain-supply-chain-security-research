@@ -9,6 +9,7 @@ import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { HistoryButton, VerifyChainButton } from './V2History'
+import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
@@ -201,6 +202,7 @@ export function MfGroup({ address, d, children }) {
 
 function PalletCard({ p, s, d, onTransfer }) {
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
+  const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
   return (
     <div className="card" style={{ padding: 14, marginBottom: 8 }}>
       <div className="row-between">
@@ -220,6 +222,7 @@ function PalletCard({ p, s, d, onTransfer }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <HistoryButton palletId={p.palletId} productName={p.productName} />
+          {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
           {p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases) && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
         </div>
       </div>

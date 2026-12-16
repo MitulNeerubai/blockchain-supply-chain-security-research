@@ -8,6 +8,47 @@ import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { HistoryButton, VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
 
+export function ReturnButton({ palletId, itemId, level, productName, manufacturer }) {
+  const s = useSession()
+  const d = useDirectory()
+  const { run, busy } = useTx()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+
+  async function doReturn() {
+    const p = await reader().ptv2.getPallet(palletId)
+    const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
+    if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
+    const proof = getProof(tree, itemId)
+    await run('v2return:' + itemId.slice(0, 10), () => s.write.ptv2.requestReturn(
+      palletId, itemId, proof.level, proof.parentId, proof.proof, manufacturer, reason.trim()
+    ), {
+      success: `Return requested. Waiting for ${d.name(manufacturer)} to accept.`,
+      onDone: () => setOpen(false),
+    })
+  }
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Return</Button>
+      {open && (
+        <Modal title={`Return - ${productName}`} onClose={() => setOpen(false)} width={450}>
+          <div className="stack" style={{ gap: 12 }}>
+            <Field label="Reason for return *">
+              <textarea className="input" rows={3} placeholder="e.g. Damaged in transit, quality issue..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+            </Field>
+            <p className="faint small">Returns to {d.name(manufacturer)}. They must accept before ownership transfers.</p>
+            <div className="row-between">
+              <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button disabled={!reason.trim()} loading={!!busy} onClick={doReturn}>Request return</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export function V2ReturnPanel() {
   const s = useSession()
   const d = useDirectory()

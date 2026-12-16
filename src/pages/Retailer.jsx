@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
 import { Tabs } from '../components/ui'
@@ -27,13 +27,7 @@ export default function Retailer() {
   const standing = useStanding()
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
-  const [tab, setTab] = useState(null)
-
-  useEffect(() => {
-    if (tab === null && !pendingIncoming.loading) {
-      setTab(inCount > 0 ? 'incoming' : 'sell')
-    }
-  }, [pendingIncoming.loading])
+  const [tab, setTab] = useState('incoming')
 
   const facts = {
     loading: standing.loading,
@@ -45,18 +39,18 @@ export default function Retailer() {
       <PageHead session={s} title={s.company} />
       <LicenceStrip standing={standing} />
 
-      <Tabs value={tab || 'sell'} onChange={setTab} tabs={[
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'sell', label: 'Sell', icon: '🛒' },
         { id: 'sold', label: 'Sold', icon: '✅' },
-        { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
-      {(tab || 'sell') === 'sell' && <V2SellPanel />}
-      {tab === 'sold' && <V2SoldPanel />}
       {tab === 'incoming' && <V2IncomingPanel />}
+      {tab === 'sell' && <V2SellPanel />}
+      {tab === 'sold' && <V2SoldPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (
         <div className="stack">

@@ -9,7 +9,7 @@ import { fetchPlainJSON } from '../lib/ipfs'
 import { useActiveLicensees } from './Licences'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
-async function ensureTree(palletId, ipfsCID) {
+export async function ensureTree(palletId, ipfsCID) {
   let tree = loadPalletTree(palletId)
   if (tree) return tree
   if (!ipfsCID) return null

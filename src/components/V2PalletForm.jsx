@@ -6,6 +6,8 @@ import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } 
 import { savePalletTree, saveMfSecret, loadMfSecret, exportPalletJSON, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
 import { uploadPlainJSON } from '../lib/ipfs'
 import { short } from '../lib/format'
+import { useDirectory } from '../lib/app'
+import { ensureTree } from './V2Transfer'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
@@ -232,11 +234,23 @@ export function V2PalletForm({ onCommitted }) {
 }
 
 export function V2PalletList({ address, onLoaded, refreshKey }) {
+  const d = useDirectory()
   const pallets = useLoad(async () => {
     const ids = await reader().ptv2.getManufacturerPallets(address)
     if (!ids.length) return []
     const rows = await Promise.all(ids.map(id => reader().ptv2.getPallet(id)))
-    return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
+    const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
+    const result = []
+    for (const p of normed) {
+      const status = await reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash)
+      p.status = Number(status.status)
+      p.holder = status.holder
+      p.pendingTo = status.pendingTo
+      const tree = await ensureTree(p.palletId, p.ipfsCID)
+      p.expiryDate = tree?.productDetails?.expiryDate || null
+      result.push(p)
+    }
+    return result
   }, [address, refreshKey])
 
   useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
@@ -249,24 +263,54 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
 
   return (
     <>
-      {pallets.data.map(p => (
-        <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-          <div className="row-between">
-            <div>
-              <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
-              <div className="muted small">
-                {p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units -
-                committed {new Date(Number(p.committedAt) * 1000).toLocaleDateString()}
+      {pallets.data.map(p => {
+        const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
+        const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / 86400000) : null
+        const isMe = p.holder?.toLowerCase() === address.toLowerCase()
+        const pendingIsMe = p.pendingTo?.toLowerCase() === address.toLowerCase()
+
+        let statusLabel, statusColor
+        if (p.status === 1 && p.pendingTo !== ethers.ZeroAddress) {
+          statusLabel = pendingIsMe ? 'Incoming' : `In Transit to ${d.name(p.pendingTo)}`
+          statusColor = '#f59e0b'
+        } else if (p.status === 3) {
+          statusLabel = 'Sold'
+          statusColor = '#3b82f6'
+        } else if (isMe) {
+          statusLabel = 'With you'
+          statusColor = '#10b981'
+        } else {
+          statusLabel = `At ${d.name(p.holder)}`
+          statusColor = '#6b7280'
+        }
+
+        return (
+          <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+            <div className="row-between">
+              <div>
+                <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+                <div className="muted small">
+                  {p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units -
+                  committed {new Date(Number(p.committedAt) * 1000).toLocaleDateString()}
+                </div>
+                <div className="muted small">ID: {short(p.palletId)}</div>
+                <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                  <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: statusColor }}>{statusLabel}</span>
+                  {p.expiryDate && (
+                    <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : daysLeft <= 7 ? '#f59e0b' : '#10b981' }}>
+                      {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}${daysLeft <= 7 ? ` (${daysLeft}d left)` : ''}`}
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="muted small">ID: {short(p.palletId)}</div>
-            </div>
-            <div className="row" style={{ gap: 6 }}>
-              <Button size="sm" variant="ghost" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) exportPalletJSON(tree); else alert('Tree data not found in this browser. It was created in another session.') }}>Export</Button>
-              <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
+              <div className="row" style={{ gap: 6 }}>
+                <Button size="sm" variant="ghost" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) exportPalletJSON(tree); else alert('Tree data not found in this browser. It was created in another session.') }}>Export</Button>
+                <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
       <Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>
       {qrPallet && <PalletQRModal pallet={qrPallet} onClose={() => setQrPallet(null)} />}
     </>

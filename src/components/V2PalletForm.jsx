@@ -281,9 +281,26 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
   }, [address, refreshKey])
 
   const visible = pallets.data?.filter(p => !hidden.includes(p.palletId))
+  const deletedCount = pallets.data ? pallets.data.filter(p => hidden.includes(p.palletId)).length : 0
   useEffect(() => { if (visible) onLoaded?.(visible.length) }, [visible])
 
   const [qrPallet, setQrPallet] = useState(null)
+  const [filter, setFilter] = useState('all')
+
+  function getCategory(p) {
+    if (p.status === 3) return 'sold'
+    const isMe = p.holder?.toLowerCase() === address.toLowerCase()
+    const pendingOut = p.pendingTo && p.pendingTo !== ethers.ZeroAddress && p.pendingTo.toLowerCase() !== address.toLowerCase()
+    if (pendingOut) return 'transit'
+    if (isMe) return 'stock'
+    return 'delivered'
+  }
+
+  const counts = { all: 0, stock: 0, transit: 0, delivered: 0, sold: 0 }
+  if (visible) {
+    for (const p of visible) { counts.all++; counts[getCategory(p)]++ }
+  }
+  const filtered = filter === 'all' ? visible : visible?.filter(p => getCategory(p) === filter)
 
   function confirmDelete() {
     if (!deleteTarget) return
@@ -318,9 +335,30 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
   if (pallets.error) return <Alert type="error">{pallets.error}</Alert>
   if (!visible?.length) return <Empty icon="📦" title="No pallets yet">Create your first pallet above.</Empty>
 
+  const filters = [
+    { id: 'all', label: 'All', count: counts.all },
+    { id: 'stock', label: 'In stock', count: counts.stock },
+    { id: 'transit', label: 'In transit', count: counts.transit },
+    { id: 'delivered', label: 'At partner', count: counts.delivered },
+    { id: 'sold', label: 'Sold', count: counts.sold },
+    { id: 'deleted', label: 'Deleted', count: deletedCount },
+  ]
+
   return (
     <>
-      {visible.map(p => {
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {filters.map(f => (
+          <button key={f.id} onClick={() => setFilter(f.id === 'deleted' ? 'all' : f.id)} style={{
+            padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
+            fontSize: 13, fontWeight: 500,
+            background: filter === f.id ? 'var(--text)' : 'transparent',
+            color: filter === f.id ? 'var(--bg)' : 'var(--text)',
+          }}>
+            {f.label} ({f.count})
+          </button>
+        ))}
+      </div>
+      {filtered.map(p => {
         const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
         const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / 86400000) : null
         const isMe = p.holder?.toLowerCase() === address.toLowerCase()

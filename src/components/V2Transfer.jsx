@@ -52,12 +52,13 @@ export async function ensureTree(palletId, ipfsCID, signer) {
 
 export { parseIpfsPointer }
 
-export function V2TransferPanel({ role } = {}) {
+export function V2TransferPanel() {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
   const { run, busy } = useTx()
   const [transferModal, setTransferModal] = useState(null)
+  const [shipTos, setShipTos] = useState({})
 
   const pallets = useLoad(async () => {
     const allIds = await reader().ptv2.getAllPalletIds()
@@ -119,7 +120,9 @@ export function V2TransferPanel({ role } = {}) {
     return result
   }, [s.address])
 
-  async function transferPallet(pallet, to) {
+  async function shipPallet(pallet) {
+    const to = shipTos[pallet.palletId]
+    if (!to) return
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
@@ -130,12 +133,12 @@ export function V2TransferPanel({ role } = {}) {
       catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
     }
     const proof = getProof(tree, pallet.palletId)
-    await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
+    await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
-        + (ptr && !keyGranted ? ' (Warning: could not share decryption key - recipient may not see product details)' : ''),
-      onDone: () => { setTransferModal(null); pallets.reload() },
+        + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
+      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload() },
     })
   }
 
@@ -153,36 +156,37 @@ export function V2TransferPanel({ role } = {}) {
     await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
     ), {
-      success: `${itemIds.length} item(s) transfer initiated to ${d.name(to)}.`
+      success: `${itemIds.length} case(s) transfer initiated to ${d.name(to)}.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
       onDone: () => { setTransferModal(null); pallets.reload() },
     })
   }
 
-  const grouped = role !== 'MF' && pallets.data
-    ? groupByMf(pallets.data)
-    : null
+  const grouped = pallets.data ? groupByMf(pallets.data) : null
 
   return (
     <div className="stack">
-      <Card title="Ship products" subtitle="Initiate transfer of pallets or items to a licensed partner."
+      <Card title="Your products" subtitle="Products you own. Ship to a licensed partner or select individual cases."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
-          : !pallets.data?.length ? <Empty icon="📦" title="No products to ship">Products you own will appear here after you create or accept them.</Empty>
+          : !pallets.data?.length ? <Empty icon="📦" title="No products yet">Products you own will appear here after you accept them.</Empty>
           : grouped ? grouped.map(([mfAddr, items]) => (
-            <MfGroup key={mfAddr} address={mfAddr} d={d}>
-              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} onTransfer={setTransferModal} />)}
+            <MfGroup key={mfAddr} address={mfAddr} d={d} count={items.length}>
+              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} shipTos={shipTos} setShipTos={setShipTos} onShip={shipPallet} onSelectCases={setTransferModal} busy={busy} />)}
             </MfGroup>
-          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} onTransfer={setTransferModal} />)}
+          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} shipTos={shipTos} setShipTos={setShipTos} onShip={shipPallet} onSelectCases={setTransferModal} busy={busy} />)}
       </Card>
       {transferModal && (
         <TransferModal
           pallet={transferModal}
           partners={partners.data || []}
-          onTransferPallet={transferPallet}
+          onTransferPallet={(pallet, to) => {
+            setShipTos(prev => ({ ...prev, [pallet.palletId]: to }))
+            shipPallet({ ...pallet, palletId: pallet.palletId })
+          }}
           onBatchTransfer={batchTransferItems}
           busy={busy}
-          palletOnly={role === 'MF'}
+          palletOnly={false}
           me={s.address}
           onClose={() => setTransferModal(null)}
         />
@@ -217,9 +221,10 @@ export function MfGroup({ address, d, children, count }) {
   )
 }
 
-function PalletCard({ p, s, d, onTransfer }) {
+function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCases, busy }) {
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
   const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
+  const canShip = p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases)
   return (
     <div className="card" style={{ padding: 14, marginBottom: 8 }}>
       <div className="row-between">
@@ -239,9 +244,18 @@ function PalletCard({ p, s, d, onTransfer }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
-          {p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases) && <Button size="sm" onClick={() => onTransfer(p)}>Transfer</Button>}
+          {canShip && p.numCases > 0 && <Button size="sm" variant="ghost" onClick={() => onSelectCases(p)}>Select cases</Button>}
         </div>
       </div>
+      {canShip && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+          <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
+            <option value="">Ship to partner...</option>
+            {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
+          </select>
+          <Button size="sm" variant="primary" disabled={!shipTos[p.palletId] || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => onShip(p)}>Ship &rarr;</Button>
+        </div>
+      )}
     </div>
   )
 }

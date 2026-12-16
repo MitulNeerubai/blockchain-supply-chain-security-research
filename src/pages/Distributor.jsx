@@ -44,14 +44,14 @@ export default function Distributor() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
-        { id: 'ship', label: 'Ship', icon: '🚚' },
+        { id: 'products', label: 'Products', icon: '📦' },
         { id: 'returns', label: 'Returns', icon: '↩' },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
       {tab === 'incoming' && <V2IncomingPanel />}
-      {tab === 'ship' && <V2TransferPanel />}
+      {tab === 'products' && <V2TransferPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (
         <div className="stack">

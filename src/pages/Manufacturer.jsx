@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { loadRequestsFor } from '../lib/chain'
-import { useLoad, useSession, useTx } from '../lib/app'
+import { useLoad, useSession } from '../lib/app'
 import { Alert, Button, Card, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2PalletForm, V2PalletList } from '../components/V2PalletForm'
-import { V2TransferPanel } from '../components/V2Transfer'
 import { V2RecallPanel } from '../components/V2Return'
 
 export default function Manufacturer() {
@@ -15,7 +14,6 @@ export default function Manufacturer() {
   const standing = useStanding()
   const partners = useActiveLicensees()
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
-  const { run, busy } = useTx()
   const [tab, setTab] = useState('licences')
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -41,7 +39,6 @@ export default function Manufacturer() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'products', label: 'Products', icon: '📦' },
-        { id: 'ship', label: 'Ship', icon: '🚚' },
         { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'returns', label: 'Returns / Recall', icon: '↩' },
         { id: 'email', label: 'Notifications', icon: '📧' },
@@ -56,7 +53,6 @@ export default function Manufacturer() {
         </div>
       )}
 
-      {tab === 'ship' && <V2TransferPanel role="MF" />}
       {tab === 'returns' && <V2RecallPanel />}
 
       {tab === 'licences' && (

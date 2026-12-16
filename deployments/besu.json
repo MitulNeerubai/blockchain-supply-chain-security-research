@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-14T19:00:07.724Z",
-  "deployBlock": 8819359,
+  "deployedAt": "2026-12-16T01:50:31.165Z",
+  "deployBlock": 8874872,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x833bBf74Bc0f8aB200192dE71655b1D2439D43be",
+      "address": "0x92eCCB16E0c2c6DcCc1E989b138664A369375eC1",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0x4794606fE8EeC2d1250Bea1CF72113f591888d14",
+      "address": "0x2Fda380b6041Af10f5342a6F1f4f63967bf06f41",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x2094fe1a80539c07a208e74D0F49416F4deA606d",
+      "address": "0x8347970F3bfcADb7E8C3922fdcb949509BccBe3f",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xA2fC6C6acD275C41FF7FdF9AC83B6F5DC76eFecd",
+      "address": "0x865767289d9baDEcDd957B4dFd6046555bc9b88C",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0xd089B87d361B1456A3558d6E1F22CaA9653EB329",
+      "address": "0xA73305727ca194d89F1e071f698318434C6934Ba",
       "abi": [
         {
           "inputs": [
@@ -3623,7 +3623,7 @@
     },
     "ptv2": {
       "name": "ProductTransferV2",
-      "address": "0xeE653948F4C4F3Df9150A062C3c174E8Ff008b84",
+      "address": "0xB91aBdE0DDC1a3fF13A378240BC330c5657cD5aD",
       "abi": [
         {
           "inputs": [
@@ -3680,6 +3680,92 @@
             }
           ],
           "name": "ItemBatchTransferred",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "manufacturer",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "ItemRecalled",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "ItemReturned",
           "type": "event"
         },
         {
@@ -3800,6 +3886,12 @@
               "internalType": "string",
               "name": "batchNumber",
               "type": "string"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "ipfsCID",
+              "type": "string"
             }
           ],
           "name": "PalletCommitted",
@@ -3822,6 +3914,87 @@
             }
           ],
           "name": "PalletsBatchCommitted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "acceptedBy",
+              "type": "address"
+            }
+          ],
+          "name": "ReturnAccepted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "cancelledBy",
+              "type": "address"
+            }
+          ],
+          "name": "ReturnCancelled",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "ReturnRequested",
           "type": "event"
         },
         {
@@ -3877,6 +4050,19 @@
           "type": "function"
         },
         {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "acceptReturn",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
           "inputs": [],
           "name": "auditLog",
           "outputs": [
@@ -3926,6 +4112,11 @@
                 {
                   "internalType": "string",
                   "name": "batchNumber",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "ipfsCID",
                   "type": "string"
                 }
               ],
@@ -3993,6 +4184,19 @@
           "inputs": [
             {
               "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "cancelReturn",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
               "name": "palletId",
               "type": "bytes32"
             },
@@ -4024,6 +4228,11 @@
             {
               "internalType": "string",
               "name": "batchNumber",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "ipfsCID",
               "type": "string"
             }
           ],
@@ -4184,11 +4393,73 @@
                   "internalType": "string",
                   "name": "batchNumber",
                   "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "ipfsCID",
+                  "type": "string"
                 }
               ],
               "internalType": "struct ProductTransferV2.PalletCommitment",
               "name": "",
               "type": "tuple"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getPendingReturn",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            },
+            {
+              "internalType": "uint256",
+              "name": "requestedAt",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "getPendingReturnIds",
+          "outputs": [
+            {
+              "internalType": "bytes32[]",
+              "name": "",
+              "type": "bytes32[]"
             }
           ],
           "stateMutability": "view",
@@ -4252,6 +4523,87 @@
             }
           ],
           "name": "markSold",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "recallItem",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "reason",
+              "type": "string"
+            }
+          ],
+          "name": "requestReturn",
           "outputs": [],
           "stateMutability": "nonpayable",
           "type": "function"
@@ -4409,7 +4761,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0xe6aAb6991aa901ff0FDF256f94c5D19eCeEEE616",
+      "address": "0xdf06f333e7e6614aa463FaF3eC0364921C9804bc",
       "abi": [
         {
           "anonymous": false,

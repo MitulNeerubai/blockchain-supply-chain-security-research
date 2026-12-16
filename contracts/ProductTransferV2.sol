@@ -67,6 +67,17 @@ contract ProductTransferV2 {
     mapping(bytes32 => address) private _firstSoldBy;
     mapping(bytes32 => uint256) private _firstSoldAt;
 
+    /// Pending transfers: itemId => TransferRequest
+    struct TransferRequest {
+        address from;
+        address to;
+        bytes32 palletId;
+        uint8   level;
+        uint256 initiatedAt;
+    }
+    mapping(bytes32 => TransferRequest) private _pendingTransfers;
+    bytes32[] private _pendingTransferIds;
+
     /// Pending returns: itemId => ReturnRequest
     struct ReturnRequest {
         address from;
@@ -111,6 +122,17 @@ contract ProductTransferV2 {
         address indexed acceptedBy
     );
     event ReturnCancelled(
+        bytes32 indexed itemId, address indexed cancelledBy
+    );
+    event TransferInitiated(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed from, address to, uint8 level
+    );
+    event TransferAccepted(
+        bytes32 indexed palletId, bytes32 indexed itemId,
+        address indexed acceptedBy
+    );
+    event TransferCancelled(
         bytes32 indexed itemId, address indexed cancelledBy
     );
     event ItemRecalled(
@@ -193,14 +215,11 @@ contract ProductTransferV2 {
         );
     }
 
-    // ── Transfer (lazy registration) ────────────────────────────────────────
+    // ── Transfer (two-step: initiate -> accept) ─────────────────────────────
 
-    /// @notice Transfer an item to a new owner using a Merkle proof.
-    ///         Checks: (1) proof is valid, (2) sender owns the item or its
-    ///         parent (professor: "seller is current owner of the item or its
-    ///         parent"), (3) item was not already transferred to someone else
-    ///         (professor: "block double transfers"), (4) licence chain holds.
-    function transferItem(
+    /// @notice Initiate a transfer. Ownership stays with sender until recipient
+    ///         accepts. Status becomes "In Transit".
+    function initiateTransfer(
         bytes32 palletId,
         bytes32 itemId,
         uint8   level,
@@ -211,19 +230,57 @@ contract ProductTransferV2 {
         PalletCommitment storage p = _pallets[palletId];
         require(p.manufacturer != address(0), "V2: pallet not found");
         require(to != address(0) && to != msg.sender, "V2: invalid recipient");
+        require(_pendingTransfers[itemId].from == address(0), "V2: transfer already pending");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
         _checkOwnership(p, itemId, parentId, level);
         _checkTransferCredentials(p.manufacturer, to);
 
-        _owners[itemId] = to;
+        _pendingTransfers[itemId] = TransferRequest({
+            from: msg.sender, to: to, palletId: palletId,
+            level: level, initiatedAt: block.timestamp
+        });
+        _pendingTransferIds.push(itemId);
         _itemPallet[itemId] = palletId;
 
-        auditLog.logAction(msg.sender, "ITEM_TRANSFERRED", "");
-        emit ItemTransferred(palletId, itemId, msg.sender, to, level);
+        auditLog.logAction(msg.sender, "TRANSFER_INITIATED", "");
+        emit TransferInitiated(palletId, itemId, msg.sender, to, level);
     }
 
-    function batchTransfer(
+    /// @notice Recipient accepts a pending transfer. Ownership moves.
+    function acceptTransfer(bytes32 itemId) external {
+        TransferRequest storage req = _pendingTransfers[itemId];
+        require(req.from != address(0), "V2: no pending transfer");
+        require(req.to == msg.sender, "V2: not the transfer recipient");
+
+        _owners[itemId] = msg.sender;
+
+        bytes32 palletId = req.palletId;
+        address from = req.from;
+        uint8 level = req.level;
+        delete _pendingTransfers[itemId];
+        _removePendingTransferId(itemId);
+
+        auditLog.logAction(msg.sender, "TRANSFER_ACCEPTED", "");
+        emit TransferAccepted(palletId, itemId, msg.sender);
+        emit ItemTransferred(palletId, itemId, from, msg.sender, level);
+    }
+
+    /// @notice Sender cancels a pending transfer before acceptance.
+    function cancelTransfer(bytes32 itemId) external {
+        TransferRequest storage req = _pendingTransfers[itemId];
+        require(req.from != address(0), "V2: no pending transfer");
+        require(req.from == msg.sender, "V2: not the transfer sender");
+
+        delete _pendingTransfers[itemId];
+        _removePendingTransferId(itemId);
+
+        auditLog.logAction(msg.sender, "TRANSFER_CANCELLED", "");
+        emit TransferCancelled(itemId, msg.sender);
+    }
+
+    /// @notice Batch initiate transfers for multiple cases to the same recipient.
+    function batchInitiateTransfer(
         bytes32              palletId,
         TransferItem[] calldata items,
         bytes32[]      calldata proof,
@@ -249,13 +306,18 @@ contract ProductTransferV2 {
         _checkTransferCredentials(p.manufacturer, to);
 
         for (uint256 i = 0; i < n; i++) {
+            require(_pendingTransfers[items[i].itemId].from == address(0), "V2: transfer already pending");
             _checkOwnership(p, items[i].itemId, items[i].parentId, items[i].level);
-            _owners[items[i].itemId] = to;
+            _pendingTransfers[items[i].itemId] = TransferRequest({
+                from: msg.sender, to: to, palletId: palletId,
+                level: items[i].level, initiatedAt: block.timestamp
+            });
+            _pendingTransferIds.push(items[i].itemId);
             _itemPallet[items[i].itemId] = palletId;
-            emit ItemTransferred(palletId, items[i].itemId, msg.sender, to, items[i].level);
+            emit TransferInitiated(palletId, items[i].itemId, msg.sender, to, items[i].level);
         }
 
-        auditLog.logAction(msg.sender, "BATCH_TRANSFERRED", "");
+        auditLog.logAction(msg.sender, "BATCH_TRANSFER_INITIATED", "");
         emit ItemBatchTransferred(palletId, msg.sender, to, n);
     }
 
@@ -444,6 +506,17 @@ contract ProductTransferV2 {
         emit ItemRecalled(palletId, itemId, msg.sender, currentOwner, level, reason);
     }
 
+    function _removePendingTransferId(bytes32 itemId) private {
+        uint256 len = _pendingTransferIds.length;
+        for (uint256 i = 0; i < len; i++) {
+            if (_pendingTransferIds[i] == itemId) {
+                _pendingTransferIds[i] = _pendingTransferIds[len - 1];
+                _pendingTransferIds.pop();
+                return;
+            }
+        }
+    }
+
     function _removePendingId(bytes32 itemId) private {
         uint256 len = _pendingReturnIds.length;
         for (uint256 i = 0; i < len; i++) {
@@ -481,6 +554,34 @@ contract ProductTransferV2 {
         uint256 count, address firstSeller, uint256 firstSaleTime
     ) {
         return (_saleCount[itemId], _firstSoldBy[itemId], _firstSoldAt[itemId]);
+    }
+
+    function getPendingTransfer(bytes32 itemId) external view returns (
+        address from, address to, bytes32 palletId, uint8 level, uint256 initiatedAt
+    ) {
+        TransferRequest storage req = _pendingTransfers[itemId];
+        return (req.from, req.to, req.palletId, req.level, req.initiatedAt);
+    }
+
+    function getPendingTransferIds() external view returns (bytes32[] memory) {
+        return _pendingTransferIds;
+    }
+
+    /// @notice Get item status: 0=WithManufacturer, 1=InTransit, 2=Delivered, 3=Sold
+    function getItemStatus(bytes32 palletId, bytes32 itemId, bytes32 parentId)
+        external view returns (uint8 status, address holder, address pendingTo)
+    {
+        PalletCommitment storage p = _pallets[palletId];
+        if (p.manufacturer == address(0)) return (0, address(0), address(0));
+
+        if (_pendingTransfers[itemId].from != address(0)) {
+            return (1, _pendingTransfers[itemId].from, _pendingTransfers[itemId].to);
+        }
+
+        address owner = _resolveOwner(p, itemId, parentId);
+        if (_saleCount[itemId] > 0) return (3, owner, address(0));
+        if (owner == p.manufacturer) return (0, owner, address(0));
+        return (2, owner, address(0));
     }
 
     function totalPallets() external view returns (uint256) {

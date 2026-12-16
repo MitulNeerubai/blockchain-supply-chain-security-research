@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-16T02:48:26.139Z",
-  "deployBlock": 8876609,
+  "deployedAt": "2026-12-16T03:22:28.560Z",
+  "deployBlock": 8877630,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x1d67dA2793e4E3beA6E35428a7D253a9c89563EC",
+      "address": "0xF4d96D21Bab47CF1EEf371Ef767c66aB5d968C39",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0x9681A6fA781A8Ec60Af37D2a9564eD9309188c3F",
+      "address": "0x6813F8892d9e3dc1f1E5AB823e68271A897d2E3E",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x49819A1033c0ae351c84BE536fcBdEF068336821",
+      "address": "0xE6F0C9E58c063111997775a2495Ef09dE36dc613",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xF3b8c5C830a8B665B8DAefd296Ca410DD8545AAa",
+      "address": "0x08062764FEF37D7E8063D3F14fd5a0fC7396D234",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x78B035e0e087f2b83Ab4De10184D298A39541Be4",
+      "address": "0xee9de0D607dE7D36089b225Ef412f91c83EfCb87",
       "abi": [
         {
           "inputs": [
@@ -3623,7 +3623,7 @@
     },
     "ptv2": {
       "name": "ProductTransferV2",
-      "address": "0x20476b1B3B5171DC0D760346579A3D955b92354b",
+      "address": "0xe903E2b43e5DCa02e9Fe48C7f128351203833B30",
       "abi": [
         {
           "inputs": [
@@ -3998,6 +3998,87 @@
           "type": "event"
         },
         {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "acceptedBy",
+              "type": "address"
+            }
+          ],
+          "name": "TransferAccepted",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "cancelledBy",
+              "type": "address"
+            }
+          ],
+          "name": "TransferCancelled",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": false,
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            }
+          ],
+          "name": "TransferInitiated",
+          "type": "event"
+        },
+        {
           "inputs": [],
           "name": "LEVEL_BOX",
           "outputs": [
@@ -4058,6 +4139,19 @@
             }
           ],
           "name": "acceptReturn",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "acceptTransfer",
           "outputs": [],
           "stateMutability": "nonpayable",
           "type": "function"
@@ -4175,7 +4269,7 @@
               "type": "address"
             }
           ],
-          "name": "batchTransfer",
+          "name": "batchInitiateTransfer",
           "outputs": [],
           "stateMutability": "nonpayable",
           "type": "function"
@@ -4189,6 +4283,19 @@
             }
           ],
           "name": "cancelReturn",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "cancelTransfer",
           "outputs": [],
           "stateMutability": "nonpayable",
           "type": "function"
@@ -4313,6 +4420,45 @@
               "internalType": "bytes32",
               "name": "",
               "type": "bytes32"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            }
+          ],
+          "name": "getItemStatus",
+          "outputs": [
+            {
+              "internalType": "uint8",
+              "name": "status",
+              "type": "uint8"
+            },
+            {
+              "internalType": "address",
+              "name": "holder",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "pendingTo",
+              "type": "address"
             }
           ],
           "stateMutability": "view",
@@ -4473,6 +4619,58 @@
               "type": "bytes32"
             }
           ],
+          "name": "getPendingTransfer",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "uint256",
+              "name": "initiatedAt",
+              "type": "uint256"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "getPendingTransferIds",
+          "outputs": [
+            {
+              "internalType": "bytes32[]",
+              "name": "",
+              "type": "bytes32[]"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            }
+          ],
           "name": "getSaleInfo",
           "outputs": [
             {
@@ -4492,6 +4690,44 @@
             }
           ],
           "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "itemId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint8",
+              "name": "level",
+              "type": "uint8"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "parentId",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "proof",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            }
+          ],
+          "name": "initiateTransfer",
+          "outputs": [],
+          "stateMutability": "nonpayable",
           "type": "function"
         },
         {
@@ -4676,44 +4912,6 @@
               "internalType": "bytes32[]",
               "name": "proof",
               "type": "bytes32[]"
-            },
-            {
-              "internalType": "address",
-              "name": "to",
-              "type": "address"
-            }
-          ],
-          "name": "transferItem",
-          "outputs": [],
-          "stateMutability": "nonpayable",
-          "type": "function"
-        },
-        {
-          "inputs": [
-            {
-              "internalType": "bytes32",
-              "name": "palletId",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "bytes32",
-              "name": "itemId",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "uint8",
-              "name": "level",
-              "type": "uint8"
-            },
-            {
-              "internalType": "bytes32",
-              "name": "parentId",
-              "type": "bytes32"
-            },
-            {
-              "internalType": "bytes32[]",
-              "name": "proof",
-              "type": "bytes32[]"
             }
           ],
           "name": "verifyItem",
@@ -4761,7 +4959,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0xf267C1993847d02c2573831c5Dc185fb53a290b8",
+      "address": "0x7ee39160B0649403333164f399B73D0078Af3d4A",
       "abi": [
         {
           "anonymous": false,

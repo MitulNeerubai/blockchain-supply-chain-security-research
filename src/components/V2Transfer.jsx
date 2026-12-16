@@ -24,6 +24,9 @@ async function ensureTree(palletId, ipfsCID) {
   return null
 }
 
+const STATUS_LABELS = ['With Manufacturer', 'In Transit', 'Delivered', 'Sold']
+const STATUS_COLORS = ['#6b7280', '#f59e0b', '#10b981', '#3b82f6']
+
 export function V2TransferPanel({ role } = {}) {
   const s = useSession()
   const d = useDirectory()
@@ -40,8 +43,25 @@ export function V2TransferPanel({ role } = {}) {
     for (const p of normed) {
       const tree = await ensureTree(p.palletId, p.ipfsCID)
       if (!tree) continue
-      const myItems = [...(tree.cases || []), ...(tree.boxes || []), ...(tree.units || [])]
-      if (myItems.length > 0) result.push(p)
+      const status = await reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash)
+      p.status = Number(status.status)
+      p.holder = status.holder
+      p.pendingTo = status.pendingTo
+      result.push(p)
+    }
+    return result
+  }, [s.address])
+
+  const incoming = useLoad(async () => {
+    const ids = await reader().ptv2.getPendingTransferIds()
+    if (!ids.length) return []
+    const result = []
+    for (const id of ids) {
+      const pt = await reader().ptv2.getPendingTransfer(id)
+      if (pt.to.toLowerCase() !== s.address.toLowerCase()) continue
+      let pallet
+      try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { continue }
+      result.push({ itemId: id, from: pt.from, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber })
     }
     return result
   }, [s.address])
@@ -52,11 +72,11 @@ export function V2TransferPanel({ role } = {}) {
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
 
     const proof = getProof(tree, pallet.palletId)
-    await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.transferItem(
+    await run('v2xfer:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
-      success: `Pallet transferred to ${d.name(to)}.`,
-      onDone: () => { setTransferModal(null); pallets.reload() },
+      success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`,
+      onDone: () => { setTransferModal(null); pallets.reload(); incoming.reload() },
     })
   }
 
@@ -66,17 +86,53 @@ export function V2TransferPanel({ role } = {}) {
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
 
     const mp = getMultiProof(tree, caseIds)
-    await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchTransfer(
+    await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
     ), {
-      success: `${caseIds.length} case(s) batch-transferred to ${d.name(to)}.`,
-      onDone: () => { setTransferModal(null); pallets.reload() },
+      success: `${caseIds.length} case(s) transfer initiated to ${d.name(to)}.`,
+      onDone: () => { setTransferModal(null); pallets.reload(); incoming.reload() },
+    })
+  }
+
+  async function acceptIncoming(itemId) {
+    await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptTransfer(itemId), {
+      success: 'Transfer accepted.',
+      onDone: () => { pallets.reload(); incoming.reload() },
+    })
+  }
+
+  async function cancelIncoming(itemId) {
+    await run('v2cancel:' + itemId.slice(0, 10), () => s.write.ptv2.cancelTransfer(itemId), {
+      success: 'Transfer cancelled.',
+      onDone: () => { pallets.reload(); incoming.reload() },
     })
   }
 
   return (
     <div className="stack">
-      <Card title="Ship products" subtitle="Transfer whole pallets or select individual cases to a licensed partner."
+      {/* Incoming transfers */}
+      <Card title="Incoming transfers" subtitle="Shipments waiting for you to accept."
+        actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
+        {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
+          : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
+          : incoming.data.map(t => (
+            <div key={t.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+              <div className="row-between">
+                <div>
+                  <b>{t.productName}</b> <span className="muted small">Batch: {t.batchNumber}</span>
+                  <div className="muted small">From: {d.name(t.from)} - Level: {['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'}</div>
+                  <div className="muted small">ID: {short(t.itemId)}</div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <Button size="sm" variant="primary" loading={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept</Button>
+                </div>
+              </div>
+            </div>
+          ))}
+      </Card>
+
+      {/* Ship products */}
+      <Card title="Ship products" subtitle="Initiate transfer of pallets or cases to a licensed partner."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !pallets.data?.length ? <Empty icon="📦" title="No pallets available">Pallets you created or received will appear here.</Empty>
@@ -87,9 +143,10 @@ export function V2TransferPanel({ role } = {}) {
                   <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
                   <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
                   <div className="muted small">ID: {short(p.palletId)}</div>
+                  <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} d={d} />
                 </div>
                 <div className="row" style={{ gap: 6 }}>
-                  <Button size="sm" onClick={() => setTransferModal(p)}>Transfer</Button>
+                  {p.status !== 1 && <Button size="sm" onClick={() => setTransferModal(p)}>Transfer</Button>}
                 </div>
               </div>
             </div>
@@ -107,6 +164,24 @@ export function V2TransferPanel({ role } = {}) {
         />
       )}
     </div>
+  )
+}
+
+function StatusBadge({ status, holder, pendingTo, d }) {
+  const label = status === 1 && pendingTo !== ethers.ZeroAddress
+    ? `In Transit to ${d.name(pendingTo)}`
+    : status === 2
+    ? `At ${d.name(holder)}`
+    : STATUS_LABELS[status] || 'Unknown'
+  const color = STATUS_COLORS[status] || '#6b7280'
+
+  return (
+    <span style={{
+      display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12,
+      fontSize: 11, fontWeight: 600, color: '#fff', background: color,
+    }}>
+      {label}
+    </span>
   )
 }
 
@@ -146,10 +221,10 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
         )}
 
         {mode === 'pallet' ? (
-          <p className="muted small">Transfers ownership of the entire pallet (and all items inside it) in one transaction.</p>
+          <p className="muted small">Initiates a transfer of the entire pallet. The recipient must accept it before ownership moves.</p>
         ) : (
           <div>
-            <p className="muted small" style={{ marginBottom: 8 }}>Select cases to batch-transfer with a single multi-proof transaction:</p>
+            <p className="muted small" style={{ marginBottom: 8 }}>Select cases to batch-transfer. The recipient must accept each one:</p>
             <div style={{ maxHeight: 200, overflow: 'auto' }}>
               {cases.map((c, i) => (
                 <label key={c.id} className="check" style={{ display: 'flex', gap: 8, padding: '4px 0' }}>
@@ -179,7 +254,7 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
 function normPallet(p) {
   return {
     palletId: p.palletId, merkleRoot: p.merkleRoot, manufacturer: p.manufacturer,
-    productName: p.productName, batchNumber: p.batchNumber,
+    productName: p.productName, batchNumber: p.batchNumber, ipfsCID: p.ipfsCID,
     numCases: Number(p.numCases), numBoxes: Number(p.numBoxes), numUnits: Number(p.numUnits),
     committedAt: p.committedAt,
   }

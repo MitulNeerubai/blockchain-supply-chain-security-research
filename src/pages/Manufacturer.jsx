@@ -54,7 +54,7 @@ export default function Manufacturer() {
         </div>
       )}
 
-      {tab === 'ship' && <V2TransferPanel />}
+      {tab === 'ship' && <V2TransferPanel role="MF" />}
       {tab === 'returns' && <V2RecallPanel />}
 
       {tab === 'licences' && (

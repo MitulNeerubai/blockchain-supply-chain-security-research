@@ -8,7 +8,7 @@ import { loadPalletTree, importPalletJSON } from '../lib/v2store'
 import { useActiveLicensees } from './Licences'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
-export function V2TransferPanel() {
+export function V2TransferPanel({ role } = {}) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -102,6 +102,7 @@ export function V2TransferPanel() {
           onTransferPallet={transferPallet}
           onBatchTransfer={batchTransferCases}
           busy={busy}
+          palletOnly={role === 'MF'}
           onClose={() => setTransferModal(null)}
         />
       )}
@@ -109,7 +110,7 @@ export function V2TransferPanel() {
   )
 }
 
-function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, busy, onClose }) {
+function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, busy, palletOnly, onClose }) {
   const d = useDirectory()
   const [mode, setMode] = useState('pallet')
   const [to, setTo] = useState(partners[0]?.address || '')
@@ -136,10 +137,13 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
             {partners.map(p => <option key={p.address} value={p.address}>{d.name(p.address)} ({short(p.address)})</option>)}
           </select>
         </div>
-        <div className="row" style={{ gap: 8 }}>
-          <Button size="sm" variant={mode === 'pallet' ? 'primary' : 'ghost'} onClick={() => setMode('pallet')}>Whole pallet</Button>
-          <Button size="sm" variant={mode === 'cases' ? 'primary' : 'ghost'} onClick={() => setMode('cases')}>Select cases</Button>
-        </div>
+
+        {!palletOnly && (
+          <div className="row" style={{ gap: 8 }}>
+            <Button size="sm" variant={mode === 'pallet' ? 'primary' : 'ghost'} onClick={() => setMode('pallet')}>Whole pallet</Button>
+            <Button size="sm" variant={mode === 'cases' ? 'primary' : 'ghost'} onClick={() => setMode('cases')}>Select cases</Button>
+          </div>
+        )}
 
         {mode === 'pallet' ? (
           <p className="muted small">Transfers ownership of the entire pallet (and all items inside it) in one transaction.</p>

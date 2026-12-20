@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader, grantIPFSAccess } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
-import { short } from '../lib/format'
+import { short, errMsg } from '../lib/format'
 import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
@@ -10,7 +10,7 @@ import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
+import { Alert, Button, Card, Empty, Loading, Modal, useToast } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
   if (!ipfsCID) return null
@@ -57,6 +57,7 @@ export function V2TransferPanel() {
   const d = useDirectory()
   const partners = useActiveLicensees()
   const { run, busy } = useTx()
+  const toast = useToast()
   const [transferModal, setTransferModal] = useState(null)
   const [shipTos, setShipTos] = useState({})
 
@@ -133,8 +134,14 @@ export function V2TransferPanel() {
     const ptr = parseIpfsPointer(p.ipfsCID)
     let keyGranted = false
     if (ptr) {
-      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
-      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+      const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
+      try {
+        await grantIPFSAccess(s.signer, ptr.cid, to)
+        keyGranted = true
+        toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
+      } catch (e) {
+        toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
+      }
     }
     const proof = getProof(tree, pallet.palletId)
     await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
@@ -153,8 +160,14 @@ export function V2TransferPanel() {
     const ptr = parseIpfsPointer(p.ipfsCID)
     let keyGranted = false
     if (ptr) {
-      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
-      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+      const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
+      try {
+        await grantIPFSAccess(s.signer, ptr.cid, to)
+        keyGranted = true
+        toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
+      } catch (e) {
+        toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
+      }
     }
     const mp = getMultiProof(tree, itemIds)
     await run('v2batch:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(

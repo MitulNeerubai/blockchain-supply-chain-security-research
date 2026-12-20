@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { grantIPFSAccess, loadProducts, loadReclaimable, reader, storeOwnWrappedKey } from '../lib/chain'
 import { uploadHybridJSON } from '../lib/ipfs'
 import { useDirectory, useLoad, useNetwork, useSession, useTx } from '../lib/app'
-import { KIND, fmtDate, sameAddr, short, shortId } from '../lib/format'
-import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill } from './ui'
+import { KIND, fmtDate, sameAddr, short, shortId, errMsg } from '../lib/format'
+import { Alert, Button, CredPill, Empty, Entity, Loading, Modal, Pill, useToast } from './ui'
 import { HistoryModal, LastNote, QRModal, StatusPill, locationOf } from './Products'
 import { RecordModal, hasDetails, parsePointer } from './Docs'
 
@@ -80,14 +80,20 @@ export function ShipForm({ product, partners, partnerLabel, onShipped }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
+  const toast = useToast()
   const [to, setTo] = useState('')
   const key = 'ship:' + product.id
 
   const ship = async () => {
     const ptr = parsePointer(product.ipfsCID)
     if (ptr?.cid && ptr.v === 2) {
-      try { await grantIPFSAccess(s.signer, ptr.cid, to) }
-      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+      const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
+      try {
+        await grantIPFSAccess(s.signer, ptr.cid, to)
+        toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
+      } catch (e) {
+        toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
+      }
     }
     run(key, () => s.write.pt.shipTo(product.id, to), {
       success: `Shipped "${product.name}" to ${d.name(to)}.`,
@@ -117,6 +123,7 @@ export const PACKAGING_LEVELS = ['Pallet', 'Case', 'Box', 'Unit']
 export function SplitForm({ product, onSplit }) {
   const s = useSession()
   const { run, busy } = useTx()
+  const toast = useToast()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('even')
   const [confirm, setConfirm] = useState(false)
@@ -166,8 +173,13 @@ export function SplitForm({ product, onSplit }) {
       success: `Created ${pkg.toLowerCase()} with ${qty} unit${qty > 1 ? 's' : ''}.`,
     })
     if (ok && pendingDEK && pendingCID) {
-      try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
-      catch (e) { console.warn('Could not store wrapped key for split:', e) }
+      const keyToast = toast.show({ type: 'pending', text: 'Storing encryption key on-chain...', sticky: true })
+      try {
+        await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK)
+        toast.update(keyToast, { type: 'success', text: 'Encryption key stored on-chain.', sticky: false })
+      } catch (e) {
+        toast.update(keyToast, { type: 'error', text: 'Failed to store encryption key: ' + errMsg(e), sticky: false })
+      }
     }
     return ok
   }

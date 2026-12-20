@@ -5,13 +5,13 @@ import { useSession, useTx, useLoad } from '../lib/app'
 import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
 import { uploadHybridJSON } from '../lib/ipfs'
-import { short } from '../lib/format'
+import { short, errMsg } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { RecallButton } from './V2Return'
-import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
+import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat, useToast } from './ui'
 import QRCode from 'qrcode'
 
 const DEFAULT_FORM = {
@@ -25,6 +25,7 @@ const CERT_OPTIONS = ['USDA Inspected', 'Certified Organic', 'Certified Angus', 
 export function V2PalletForm({ onCommitted }) {
   const s = useSession()
   const { run, busy } = useTx()
+  const toast = useToast()
   const [form, setForm] = useState(DEFAULT_FORM)
   const [submitted, setSubmitted] = useState(false)
   const [showForm, setShowForm] = useState(false)
@@ -96,14 +97,16 @@ export function V2PalletForm({ onCommitted }) {
       let ipfsCID = ''
       let pendingDEK = null
       let pendingCID = null
+      const ipfsToast = toast.show({ type: 'pending', text: 'Encrypting and uploading to IPFS...', sticky: true })
       try {
         const ref = await uploadHybridJSON(s.signer, ipfsData)
         const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2 }
         ipfsCID = JSON.stringify(ptrObj)
         pendingDEK = ref.dek
         pendingCID = ref.cid
+        toast.update(ipfsToast, { type: 'success', text: 'Encrypted data stored on IPFS.', sticky: false })
       } catch (err) {
-        console.warn('IPFS upload failed, committing without CID:', err)
+        toast.update(ipfsToast, { type: 'error', text: 'IPFS upload failed - committing without encrypted data.', sticky: false })
       }
 
       setBuilding(false)
@@ -115,8 +118,13 @@ export function V2PalletForm({ onCommitted }) {
         success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', encrypted tree on IPFS' : ''}).`,
         onDone: async () => {
           if (pendingDEK && pendingCID) {
-            try { await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK) }
-            catch (e) { console.warn('Could not store wrapped key:', e) }
+            const keyToast = toast.show({ type: 'pending', text: 'Storing your encryption key on-chain...', sticky: true })
+            try {
+              await storeOwnWrappedKey(s.signer, pendingCID, pendingDEK)
+              toast.update(keyToast, { type: 'success', text: 'Encryption key stored on-chain.', sticky: false })
+            } catch (e) {
+              toast.update(keyToast, { type: 'error', text: 'Failed to store encryption key: ' + errMsg(e), sticky: false })
+            }
           }
           savePalletTree(pallet.palletId, pallet)
           setLastPallet(pallet)
@@ -260,6 +268,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
   const d = useDirectory()
   const partners = useActiveLicensees()
   const { run, busy } = useTx()
+  const toast = useToast()
   const [hidden, setHidden] = useState(() => getHiddenPallets())
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [shipTos, setShipTos] = useState({})
@@ -324,8 +333,14 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     const ptr = parseIpfsPointer(p.ipfsCID)
     let keyGranted = false
     if (ptr) {
-      try { await grantIPFSAccess(s.signer, ptr.cid, to); keyGranted = true }
-      catch (e) { console.warn('Could not grant IPFS access to recipient:', e) }
+      const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
+      try {
+        await grantIPFSAccess(s.signer, ptr.cid, to)
+        keyGranted = true
+        toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
+      } catch (e) {
+        toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
+      }
     }
     const proof = getProof(tree, pallet.palletId)
     await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(

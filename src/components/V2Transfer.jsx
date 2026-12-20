@@ -94,9 +94,10 @@ export function V2TransferPanel() {
       p.pendingTo = status.pendingTo
       p.isMyPallet = isMyPallet
 
-      if (isMyPallet) {
-        const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
-        const cases = tree?.cases || []
+      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
+
+      if (isMyPallet && tree) {
+        const cases = tree.cases || []
         if (cases.length) {
           const [owners, pendings] = await Promise.all([
             Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id))),
@@ -111,17 +112,15 @@ export function V2TransferPanel() {
         }
       }
 
-      p.expiryDate = null
-      const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
-      if (tree?.productDetails?.expiryDate) p.expiryDate = tree.productDetails.expiryDate
+      p.expiryDate = tree?.productDetails?.expiryDate || null
 
       result.push(p)
     }
     return result
   }, [s.address])
 
-  async function shipPallet(pallet) {
-    const to = shipTos[pallet.palletId]
+  async function shipPallet(pallet, overrideTo) {
+    const to = overrideTo || shipTos[pallet.palletId]
     if (!to) return
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
@@ -180,10 +179,7 @@ export function V2TransferPanel() {
         <TransferModal
           pallet={transferModal}
           partners={partners.data || []}
-          onTransferPallet={(pallet, to) => {
-            setShipTos(prev => ({ ...prev, [pallet.palletId]: to }))
-            shipPallet({ ...pallet, palletId: pallet.palletId })
-          }}
+          onTransferPallet={(pallet, to) => shipPallet(pallet, to)}
           onBatchTransfer={batchTransferItems}
           busy={busy}
           palletOnly={false}
@@ -224,7 +220,9 @@ export function MfGroup({ address, d, children, count }) {
 function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCases, busy }) {
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
   const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
-  const canShip = p.status !== 1 && !(p.shippedCases > 0 && p.shippedCases >= p.numCases)
+  const notInTransit = p.status !== 1
+  const canShipPallet = notInTransit && p.isMyPallet
+  const canSelectCases = notInTransit && !(p.shippedCases > 0 && p.shippedCases >= p.numCases)
   return (
     <div className="card" style={{ padding: 14, marginBottom: 8 }}>
       <div className="row-between">
@@ -244,13 +242,13 @@ function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCa
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
-          {canShip && p.numCases > 0 && <Button size="sm" variant="ghost" onClick={() => onSelectCases(p)}>Select cases</Button>}
+          {canSelectCases && p.numCases > 0 && <Button size="sm" variant="ghost" onClick={() => onSelectCases(p)}>Select cases</Button>}
         </div>
       </div>
-      {canShip && (
+      {canShipPallet && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
           <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
-            <option value="">Ship to partner...</option>
+            <option value="">Ship whole pallet to partner...</option>
             {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
           </select>
           <Button size="sm" variant="primary" disabled={!shipTos[p.palletId] || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => onShip(p)}>Ship &rarr;</Button>
@@ -448,7 +446,7 @@ export function V2IncomingPanel() {
               <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>In transit</span>
             </div>
             <div className="muted small" style={{ marginTop: 2 }}>
-              In transit {d.name(t.from)} &rarr; {d.name(s.address)} - {d.name(t.from)} - Qty {t.level === 0 ? '1 pallet' : `1 ${levelName.toLowerCase()}`} - Batch {t.batchNumber}
+              From {d.name(t.from)} &rarr; {d.name(s.address)} - Qty {t.level === 0 ? '1 pallet' : `1 ${levelName.toLowerCase()}`} - Batch {t.batchNumber}
             </div>
             <div className="muted small">Level: {levelName} - ID: {short(t.itemId)}</div>
           </div>

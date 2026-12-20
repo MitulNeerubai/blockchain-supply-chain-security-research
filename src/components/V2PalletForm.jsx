@@ -309,8 +309,8 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     setDeleteTarget(null)
   }
 
-  async function shipPallet(pallet) {
-    const to = shipTos[pallet.palletId]
+  async function shipPallet(pallet, overrideTo) {
+    const to = overrideTo || shipTos[pallet.palletId]
     if (!to) return
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)

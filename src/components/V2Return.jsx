@@ -8,6 +8,62 @@ import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { VerifyChainButton } from './V2History'
 import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
 
+export function usePendingReturnCount(address) {
+  return useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return { incoming: 0, outgoing: 0 }
+    let incoming = 0, outgoing = 0
+    await Promise.all(pendingIds.map(async itemId => {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.to.toLowerCase() === address.toLowerCase()) incoming++
+      if (req.from.toLowerCase() === address.toLowerCase()) outgoing++
+    }))
+    return { incoming, outgoing }
+  }, [address])
+}
+
+export function RecallButton({ palletId, itemId, productName, currentOwner, onDone }) {
+  const s = useSession()
+  const d = useDirectory()
+  const { run, busy } = useTx()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+
+  async function doRecall() {
+    const p = await reader().ptv2.getPallet(palletId)
+    const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
+    if (!tree) { alert('Tree data not found.'); return }
+    const proof = getProof(tree, itemId)
+    await run('v2recall:' + itemId.slice(0, 10), () => s.write.ptv2.recallItem(
+      palletId, itemId, proof.level, proof.parentId, proof.proof, reason.trim()
+    ), {
+      success: `Item recalled from ${d.name(currentOwner)}.`,
+      onDone: () => { setOpen(false); setReason(''); onDone?.() },
+    })
+  }
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Recall</Button>
+      {open && (
+        <Modal title={`Recall - ${productName}`} onClose={() => setOpen(false)} width={450}>
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="kv-item"><div className="kv-k">Currently held by</div><div className="kv-v">{d.name(currentOwner)}</div></div>
+            <Field label="Reason for recall *">
+              <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+            </Field>
+            <Alert type="warning">Force recall immediately transfers ownership back to you without the holder's consent.</Alert>
+            <div className="row-between">
+              <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button disabled={!reason.trim()} loading={!!busy} onClick={doRecall}>Force recall</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export function ReturnButton({ palletId, itemId, level, productName, manufacturer }) {
   const s = useSession()
   const d = useDirectory()
@@ -66,25 +122,31 @@ export function V2ReturnPanel() {
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) continue
 
-      const palletOwner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
-      if (palletOwner.toLowerCase() === s.address.toLowerCase()) {
+      const [palletOwner, palletPendRet] = await Promise.all([
+        reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash),
+        reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
+      ])
+      if (palletOwner.toLowerCase() === s.address.toLowerCase() && palletPendRet.from === ethers.ZeroAddress) {
         items.push({ palletId: p.palletId, itemId: p.palletId, level: 0, productName: p.productName, manufacturer: p.manufacturer, label: 'Pallet' })
         continue
       }
+      if (palletOwner.toLowerCase() === s.address.toLowerCase()) continue
 
       const cases = tree.cases || []
       const boxes = tree.boxes || []
-      const [caseOwners, boxOwners] = await Promise.all([
+      const [caseOwners, boxOwners, caseReturns, boxReturns] = await Promise.all([
         Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId))),
         Promise.all(boxes.map(b => reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId))),
+        Promise.all(cases.map(c => reader().ptv2.getPendingReturn(c.id).catch(() => ({ from: ethers.ZeroAddress })))),
+        Promise.all(boxes.map(b => reader().ptv2.getPendingReturn(b.id).catch(() => ({ from: ethers.ZeroAddress })))),
       ])
       cases.forEach((c, i) => {
-        if (caseOwners[i].toLowerCase() === s.address.toLowerCase()) {
+        if (caseOwners[i].toLowerCase() === s.address.toLowerCase() && caseReturns[i].from === ethers.ZeroAddress) {
           items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: 'Case' })
         }
       })
       boxes.forEach((b, i) => {
-        if (boxOwners[i].toLowerCase() === s.address.toLowerCase()) {
+        if (boxOwners[i].toLowerCase() === s.address.toLowerCase() && boxReturns[i].from === ethers.ZeroAddress) {
           items.push({ palletId: p.palletId, itemId: b.id, level: 2, productName: p.productName, manufacturer: p.manufacturer, label: 'Box' })
         }
       })
@@ -235,15 +297,22 @@ export function V2RecallPanel() {
       const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
       if (!tree) continue
 
-      const palletOwner = await reader().ptv2.getItemOwner(palletId)
-      if (palletOwner.toLowerCase() !== s.address.toLowerCase() && palletOwner !== ethers.ZeroAddress) {
+      const [palletOwner, palletReturn] = await Promise.all([
+        reader().ptv2.getItemOwner(palletId),
+        reader().ptv2.getPendingReturn(palletId).catch(() => ({ from: ethers.ZeroAddress })),
+      ])
+      const palletHasPendingReturn = palletReturn.from !== ethers.ZeroAddress
+      if (palletOwner.toLowerCase() !== s.address.toLowerCase() && palletOwner !== ethers.ZeroAddress && !palletHasPendingReturn) {
         items.push({ palletId, itemId: palletId, level: 0, productName: p.productName, currentOwner: palletOwner, label: 'Pallet' })
       }
 
       const cases = tree.cases || []
-      const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+      const [caseOwners, caseReturns] = await Promise.all([
+        Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id))),
+        Promise.all(cases.map(c => reader().ptv2.getPendingReturn(c.id).catch(() => ({ from: ethers.ZeroAddress })))),
+      ])
       cases.forEach((c, j) => {
-        if (caseOwners[j] !== ethers.ZeroAddress && caseOwners[j].toLowerCase() !== s.address.toLowerCase()) {
+        if (caseOwners[j] !== ethers.ZeroAddress && caseOwners[j].toLowerCase() !== s.address.toLowerCase() && caseReturns[j].from === ethers.ZeroAddress) {
           items.push({ palletId, itemId: c.id, level: 1, productName: p.productName, currentOwner: caseOwners[j], label: 'Case' })
         }
       })

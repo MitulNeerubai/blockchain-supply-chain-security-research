@@ -183,3 +183,13 @@ export function VerifyChainButton({ palletId, productName }) {
     </>
   )
 }
+
+export function ProductDetailsButton({ palletId, productName }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Details</Button>
+      {open && <V2HistoryModal palletId={palletId} productName={productName} initialTab="details" onClose={() => setOpen(false)} />}
+    </>
+  )
+}

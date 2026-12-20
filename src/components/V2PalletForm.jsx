@@ -9,7 +9,8 @@ import { short } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
-import { VerifyChainButton } from './V2History'
+import { VerifyChainButton, ProductDetailsButton } from './V2History'
+import { RecallButton } from './V2Return'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat } from './ui'
 import QRCode from 'qrcode'
 
@@ -166,7 +167,7 @@ export function V2PalletForm({ onCommitted }) {
 
               <div className="span-all">
                 <details className="ipfs-details-section" open={showDetails || hasDetailError} onToggle={e => setShowDetails(e.target.open)}>
-                  <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (stored off-chain in exported JSON) * {showDetails ? '▴' : '▾'}</summary>
+                  <summary className="field-label" style={{ cursor: 'pointer', userSelect: 'none' }}>Product details (encrypted on IPFS) * {showDetails ? '▴' : '▾'}</summary>
                   <div className="form-grid" style={{ marginTop: 10 }}>
                     <div className="span-all">
                       <Field label="Ingredients *" error={showErr('ingredients')} hint="Comma-separated list of ingredients">
@@ -226,7 +227,7 @@ export function V2PalletForm({ onCommitted }) {
                       </div>
                     </div>
                   </div>
-                  <p className="faint small" style={{ marginTop: 8 }}>These details travel with the pallet JSON file. Supply chain participants who import the file can view them.</p>
+                  <p className="faint small" style={{ marginTop: 8 }}>These details are encrypted and stored on IPFS. Supply chain partners receive the decryption key when you ship to them.</p>
                 </details>
               </div>
             </div>
@@ -269,10 +270,15 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     const normed = rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(normPallet)
     const result = []
     for (const p of normed) {
-      const status = await reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash)
+      const [status, pendingReturn] = await Promise.all([
+        reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash),
+        reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
+      ])
       p.status = Number(status.status)
       p.holder = status.holder
       p.pendingTo = status.pendingTo
+      p.hasPendingReturn = pendingReturn.from !== ethers.ZeroAddress
+      p.returnFrom = pendingReturn.from !== ethers.ZeroAddress ? pendingReturn.from : null
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       p.expiryDate = tree?.productDetails?.expiryDate || null
       result.push(p)
@@ -365,7 +371,10 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
         const pendingIsMe = p.pendingTo?.toLowerCase() === address.toLowerCase()
 
         let statusLabel, statusColor
-        if (p.status === 1 && p.pendingTo !== ethers.ZeroAddress) {
+        if (p.hasPendingReturn) {
+          statusLabel = `Return pending from ${d.name(p.returnFrom)}`
+          statusColor = '#f59e0b'
+        } else if (p.status === 1 && p.pendingTo !== ethers.ZeroAddress) {
           statusLabel = pendingIsMe ? 'Incoming' : `In Transit to ${d.name(p.pendingTo)}`
           statusColor = '#f59e0b'
         } else if (p.status === 3) {
@@ -400,6 +409,8 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
               </div>
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+                <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
+                {!isMe && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={p.holder} onDone={pallets.reload} />}
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>

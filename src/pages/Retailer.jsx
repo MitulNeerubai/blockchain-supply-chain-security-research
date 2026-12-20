@@ -8,7 +8,7 @@ import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2SellPanel, V2SoldPanel } from '../components/V2Sell'
 import { V2IncomingPanel } from '../components/V2Transfer'
-import { V2ReturnPanel } from '../components/V2Return'
+import { V2ReturnPanel, usePendingReturnCount } from '../components/V2Return'
 
 function usePendingIncomingCount(address) {
   return useLoad(async () => {
@@ -27,6 +27,8 @@ export default function Retailer() {
   const standing = useStanding()
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
+  const pendingReturns = usePendingReturnCount(s.address)
+  const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
 
   const facts = {
@@ -44,11 +46,11 @@ export default function Retailer() {
         { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'sell', label: 'Products', icon: '🛒' },
         { id: 'sold', label: 'Sold', icon: '✅' },
-        { id: 'returns', label: 'Returns', icon: '↩' },
+        { id: 'returns', label: 'Returns', icon: '↩', badge: returnBadge },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
-      {tab === 'incoming' && <V2IncomingPanel />}
+      {tab === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
       {tab === 'sell' && <V2SellPanel />}
       {tab === 'sold' && <V2SoldPanel />}
       {tab === 'returns' && <V2ReturnPanel />}

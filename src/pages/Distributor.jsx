@@ -7,7 +7,7 @@ import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicen
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
-import { V2ReturnPanel } from '../components/V2Return'
+import { V2ReturnPanel, usePendingReturnCount } from '../components/V2Return'
 
 function usePendingIncomingCount(address) {
   return useLoad(async () => {
@@ -28,6 +28,8 @@ export default function Distributor() {
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
+  const pendingReturns = usePendingReturnCount(s.address)
+  const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
 
   const facts = {
@@ -45,12 +47,12 @@ export default function Distributor() {
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
         { id: 'products', label: 'Products', icon: '📦' },
-        { id: 'returns', label: 'Returns', icon: '↩' },
+        { id: 'returns', label: 'Returns', icon: '↩', badge: returnBadge },
         { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
-      {tab === 'incoming' && <V2IncomingPanel />}
+      {tab === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
       {tab === 'products' && <V2TransferPanel />}
       {tab === 'returns' && <V2ReturnPanel />}
       {tab === 'licences' && (

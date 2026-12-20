@@ -7,7 +7,7 @@ import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicen
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2PalletForm, V2PalletList } from '../components/V2PalletForm'
-import { V2RecallPanel } from '../components/V2Return'
+import { V2RecallPanel, usePendingReturnCount } from '../components/V2Return'
 
 export default function Manufacturer() {
   const s = useSession()
@@ -15,6 +15,8 @@ export default function Manufacturer() {
   const partners = useActiveLicensees()
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const [tab, setTab] = useState('licences')
+  const pendingReturns = usePendingReturnCount(s.address)
+  const returnBadge = pendingReturns.data?.incoming || 0
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey(k => k + 1)
@@ -40,7 +42,7 @@ export default function Manufacturer() {
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'products', label: 'Products', icon: '📦' },
         { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
-        { id: 'returns', label: 'Returns / Recall', icon: '↩' },
+        { id: 'returns', label: 'Returns / Recall', icon: '↩', badge: returnBadge },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

@@ -6,7 +6,7 @@ import { short } from '../lib/format'
 import { getProof } from '../lib/merkle'
 import { loadPalletTree } from '../lib/v2store'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
-import { VerifyChainButton } from './V2History'
+import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
@@ -24,11 +24,17 @@ export function V2SellPanel() {
 
     const owned = []
     await Promise.all(normed.map(async p => {
+      const pendingRet = await reader().ptv2.getPendingReturn(p.palletId).catch(() => null)
+      if (pendingRet && pendingRet.from !== ethers.ZeroAddress) return
+
       const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
       if (owner.toLowerCase() === s.address.toLowerCase()) {
         const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
         if (tree) {
-          p.totalUnits = (tree.units || []).length
+          const units = tree.units || []
+          p.totalUnits = units.length
+          const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+          p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
           p.expiryDate = tree.productDetails?.expiryDate || null
           owned.push(p)
         }
@@ -39,7 +45,10 @@ export function V2SellPanel() {
       const cases = tree.cases || []
       const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)))
       if (checks.some(o => o.toLowerCase() === s.address.toLowerCase())) {
-        p.totalUnits = (tree.units || []).length
+        const units = tree.units || []
+        p.totalUnits = units.length
+        const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+        p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
         p.expiryDate = tree.productDetails?.expiryDate || null
         owned.push(p)
       }
@@ -65,7 +74,7 @@ export function V2SellPanel() {
         <div className="row-between">
           <div>
             <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
-            <div className="muted small">{p.totalUnits} units - by {d.name(p.manufacturer)}</div>
+            <div className="muted small">{p.totalUnits - (p.soldCount || 0)} available / {p.soldCount || 0} sold / {p.totalUnits} total units - by {d.name(p.manufacturer)}</div>
             {p.expiryDate && (
               <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
                 {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
@@ -74,6 +83,7 @@ export function V2SellPanel() {
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+            <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
             <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />
             <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
           </div>
@@ -113,10 +123,11 @@ export function V2SoldPanel() {
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) continue
       const units = tree.units || []
-      const infos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id)))
+      if (!units.length) continue
+      const infos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
       const soldUnits = []
       infos.forEach((info, i) => {
-        if (Number(info.count) > 0) {
+        if (info && Number(info.count) > 0) {
           soldUnits.push({ id: units[i].id, count: Number(info.count), firstSeller: info.firstSeller, firstSaleTime: Number(info.firstSaleTime) })
         }
       })

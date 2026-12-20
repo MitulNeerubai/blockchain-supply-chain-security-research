@@ -8,7 +8,7 @@ import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
-import { VerifyChainButton } from './V2History'
+import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
@@ -88,7 +88,12 @@ export function V2TransferPanel() {
         if (!caseOwners.some(o => o.toLowerCase() === s.address.toLowerCase())) continue
       }
 
-      const status = await reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash)
+      const [status, pendingReturn] = await Promise.all([
+        reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash),
+        reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
+      ])
+      if (pendingReturn.from !== ethers.ZeroAddress) continue
+
       p.status = Number(status.status)
       p.holder = status.holder
       p.pendingTo = status.pendingTo
@@ -241,6 +246,7 @@ function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCa
         </div>
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+          <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
           {canSelectCases && p.numCases > 0 && <Button size="sm" variant="ghost" onClick={() => onSelectCases(p)}>Select cases</Button>}
         </div>
@@ -408,7 +414,7 @@ function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, bu
   )
 }
 
-export function V2IncomingPanel() {
+export function V2IncomingPanel({ onAccepted }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -429,7 +435,7 @@ export function V2IncomingPanel() {
   async function acceptIncoming(itemId) {
     await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptTransfer(itemId), {
       success: 'Transfer accepted.',
-      onDone: () => incoming.reload(),
+      onDone: () => { incoming.reload(); onAccepted?.() },
     })
   }
 

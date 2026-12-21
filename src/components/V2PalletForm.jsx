@@ -551,11 +551,19 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
   const [soldInfo, setSoldInfo] = useState(null)
   const [recalling, setRecalling] = useState(false)
   const [progress, setProgress] = useState('')
+  const [result, setResult] = useState(null)
   const toast = useToast()
+
+  function handleClose() {
+    if (recalling) return
+    setOpen(false)
+    if (result) { setResult(null); setItems(null); setSoldInfo(null); setReason(''); onDone?.() }
+  }
 
   async function loadItems() {
     setOpen(true)
     setSoldInfo(null)
+    setResult(null)
     if (pendingTransfer) { setItems([]); return }
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, signer)
@@ -591,6 +599,9 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, signer)
 
+    const recalled = []
+    const failed = []
+
     if (items?.length) {
       for (let i = 0; i < items.length; i++) {
         const c = items[i]
@@ -599,13 +610,17 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
           const proof = getProof(tree, c.id)
           const tx = await writer.ptv2.recallItem(pallet.palletId, c.id, proof.level, proof.parentId, proof.proof, reason.trim())
           await tx.wait()
-        } catch (e) { console.error('Case recall failed', c.id, e) }
+          recalled.push({ label: `Case ${c.idx}`, id: c.id, from: c.owner })
+        } catch (e) {
+          console.error('Case recall failed', c.id, e)
+          failed.push({ label: `Case ${c.idx}`, id: c.id, from: c.owner })
+        }
       }
     }
 
     if (pendingTransfer) {
       setProgress('Cancelling transfer...')
-      try { const tx = await writer.ptv2.cancelTransfer(pallet.palletId); await tx.wait() } catch (e) { console.error('Cancel failed', e) }
+      try { const tx = await writer.ptv2.cancelTransfer(pallet.palletId); await tx.wait(); recalled.push({ label: 'Pallet', id: pallet.palletId, from: pallet.holder }) } catch (e) { console.error('Cancel failed', e); failed.push({ label: 'Pallet', id: pallet.palletId, from: pallet.holder }) }
     } else {
       const palletOwner = await reader().ptv2.getItemOwner(pallet.palletId)
       if (palletOwner !== ethers.ZeroAddress && palletOwner.toLowerCase() !== address.toLowerCase()) {
@@ -614,16 +629,16 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
           const proof = getProof(tree, pallet.palletId)
           const tx = await writer.ptv2.recallItem(pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, reason.trim())
           await tx.wait()
-        } catch (e) { console.error('Pallet recall failed', e) }
+          recalled.push({ label: 'Pallet', id: pallet.palletId, from: palletOwner })
+        } catch (e) { console.error('Pallet recall failed', e); failed.push({ label: 'Pallet', id: pallet.palletId, from: palletOwner }) }
       }
     }
 
     setRecalling(false)
     setProgress('')
-    setOpen(false)
-    setReason('')
-    toast.show({ type: 'success', text: 'Recall complete.' })
-    onDone?.()
+    const soldCount = soldInfo?.length || 0
+    const availableCount = pallet.numUnits - soldCount
+    setResult({ recalled, failed, soldCount, availableCount, totalUnits: pallet.numUnits })
   }
 
   const totalItems = (items?.length || 0) + 1
@@ -632,10 +647,92 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
     <>
       <Button size="sm" variant="ghost" onClick={loadItems}>Recall</Button>
       {open && (
-        <Modal title={pendingTransfer ? `Cancel Transfer - ${pallet.productName}` : `Recall - ${pallet.productName}`} onClose={() => { if (!recalling) setOpen(false) }} width={500}>
+        <Modal title={pendingTransfer ? `Cancel Transfer - ${pallet.productName}` : result ? `Recall Summary - ${pallet.productName}` : `Recall - ${pallet.productName}`} onClose={handleClose} width={540}>
           <div className="stack" style={{ gap: 12 }}>
-            {pendingTransfer ? (
-              <Alert type="warning">This cancels the pending transfer before it is accepted.</Alert>
+            {result ? (
+              <>
+                {/* Summary stats */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, textAlign: 'center' }}>
+                  <div style={{ padding: '12px 8px', borderRadius: 8, background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
+                    <div style={{ fontSize: 22, fontWeight: 700, color: '#10b981' }}>{result.availableCount}</div>
+                    <div className="muted small">Available</div>
+                  </div>
+                  <div style={{ padding: '12px 8px', borderRadius: 8, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)' }}>
+                    <div style={{ fontSize: 22, fontWeight: 700, color: '#ef4444' }}>{result.soldCount}</div>
+                    <div className="muted small">Already sold</div>
+                  </div>
+                  <div style={{ padding: '12px 8px', borderRadius: 8, background: 'rgba(107,114,128,0.06)', border: '1px solid rgba(107,114,128,0.2)' }}>
+                    <div style={{ fontSize: 22, fontWeight: 700 }}>{result.totalUnits}</div>
+                    <div className="muted small">Total units</div>
+                  </div>
+                </div>
+
+                {/* Recalled items */}
+                {result.recalled.length > 0 && (
+                  <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(16,185,129,0.04)', border: '1px solid rgba(16,185,129,0.15)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#10b981' }}>
+                      Recalled back to you ({result.recalled.length})
+                    </div>
+                    {result.recalled.map(r => (
+                      <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px solid var(--border)' }}>
+                        <span className="small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          {r.label} <span className="muted">{short(r.id)}</span> <CopyButton text={r.id} label="Copy ID" />
+                        </span>
+                        <span className="muted small">was at {d.name(r.from)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Failed recalls */}
+                {result.failed.length > 0 && (
+                  <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#ef4444' }}>
+                      Failed to recall ({result.failed.length})
+                    </div>
+                    {result.failed.map(r => (
+                      <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                        <span className="small">{r.label} <span className="muted">{short(r.id)}</span></span>
+                        <span className="muted small">at {d.name(r.from)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Sold units detail */}
+                {soldInfo && soldInfo.length > 0 && (
+                  <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#ef4444' }}>
+                      Units already sold to customers ({soldInfo.length})
+                    </div>
+                    <div style={{ maxHeight: 150, overflow: 'auto' }}>
+                      {soldInfo.map(u => (
+                        <div key={u.id} className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                          Case {u.caseSerial} / Unit {u.serial}: {short(u.id)} <CopyButton text={u.id} label="Copy unit ID" />
+                          <span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 8, fontSize: 10, fontWeight: 600, color: '#fff', background: '#ef4444', marginLeft: 4 }}>
+                            Sold{u.count > 1 ? ` ${u.count}x` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="muted small" style={{ marginTop: 6 }}>Sales are permanently recorded on-chain. Recall does not undo them.</div>
+                  </div>
+                )}
+
+                <div className="row-between">
+                  <div />
+                  <Button onClick={handleClose}>Done</Button>
+                </div>
+              </>
+            ) : pendingTransfer ? (
+              <>
+                <Alert type="warning">This cancels the pending transfer before it is accepted.</Alert>
+                {progress && <p className="muted small">{progress}</p>}
+                <div className="row-between">
+                  <Button variant="ghost" disabled={recalling} onClick={handleClose}>Cancel</Button>
+                  <Button loading={recalling} onClick={doCascadeRecall}>Cancel transfer</Button>
+                </div>
+              </>
             ) : items === null ? (
               <Loading />
             ) : (
@@ -683,19 +780,15 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
                   <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
                 </Field>
                 <Alert type="warning">Force recall immediately transfers ownership back to you without the holders' consent.</Alert>
+                {progress && <p className="muted small">{progress}</p>}
+                <div className="row-between">
+                  <Button variant="ghost" disabled={recalling} onClick={handleClose}>Cancel</Button>
+                  <Button disabled={!reason.trim()} loading={recalling} onClick={doCascadeRecall}>
+                    Force recall{items?.length ? ` (${totalItems} items)` : ''}
+                  </Button>
+                </div>
               </>
             )}
-            {progress && <p className="muted small">{progress}</p>}
-            <div className="row-between">
-              <Button variant="ghost" disabled={recalling} onClick={() => setOpen(false)}>Cancel</Button>
-              {pendingTransfer ? (
-                <Button loading={recalling} onClick={doCascadeRecall}>Cancel transfer</Button>
-              ) : (
-                <Button disabled={!reason.trim()} loading={recalling} onClick={doCascadeRecall}>
-                  Force recall{items?.length ? ` (${totalItems} items)` : ''}
-                </Button>
-              )}
-            </div>
           </div>
         </Modal>
       )}

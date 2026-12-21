@@ -25,6 +25,7 @@ export function LicenceBanner({ standing }) {
   const d = useDirectory()
   if (standing.loading) return <div className="card"><Loading>Checking your licence…</Loading></div>
   const st = standing.data
+  if (!st) return standing.error ? <Alert type="error">{standing.error}</Alert> : null
 
   if (st.kind === 'lg') {
     return (
@@ -98,6 +99,7 @@ export function LicenceStrip({ standing }) {
   const d = useDirectory()
   if (standing.loading) return null
   const st = standing.data
+  if (!st) return null
 
   if (st.kind === 'lg') {
     return (

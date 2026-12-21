@@ -438,7 +438,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
                 <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-                {!isMe && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={p.holder} onDone={pallets.reload} />}
+                {(!isMe || (p.pendingTo && p.pendingTo !== ethers.ZeroAddress)) && !p.hasPendingReturn && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={p.holder} onDone={pallets.reload} />}
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>

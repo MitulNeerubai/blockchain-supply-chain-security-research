@@ -471,7 +471,7 @@ export function V2IncomingPanel({ onAccepted }) {
   async function acceptReturn(itemId, fromName) {
     await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(itemId), {
       success: `Return accepted from ${fromName}.`,
-      onDone: () => { incomingReturns.reload() },
+      onDone: () => { incomingReturns.reload(); onAccepted?.() },
     })
   }
 

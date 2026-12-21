@@ -24,12 +24,11 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
 
     const owned = []
     await Promise.all(normed.map(async p => {
-      const pendingRet = await reader().ptv2.getPendingReturn(p.palletId).catch(() => null)
-      p.hasPendingReturn = pendingRet && pendingRet.from !== ethers.ZeroAddress
-      p.returnTo = p.hasPendingReturn ? pendingRet.to : null
-
-      const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
-      if (owner.toLowerCase() === s.address.toLowerCase()) {
+      const palletOwner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
+      if (palletOwner.toLowerCase() === s.address.toLowerCase()) {
+        const pendingRet = await reader().ptv2.getPendingReturn(p.palletId).catch(() => null)
+        p.hasPendingReturn = pendingRet && pendingRet.from !== ethers.ZeroAddress
+        p.returnTo = p.hasPendingReturn ? pendingRet.to : null
         const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
         if (tree) {
           const units = tree.units || []
@@ -38,6 +37,9 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
           p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
           p.expiryDate = tree.productDetails?.expiryDate || null
           p.ownsPallet = true
+          p.returnTarget = p.manufacturer
+          p.returnItemId = p.palletId
+          p.returnLevel = 0
           owned.push(p)
         }
         return
@@ -46,13 +48,21 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
       if (!tree) return
       const cases = tree.cases || []
       const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId).catch(() => ethers.ZeroAddress)))
-      if (checks.some(o => o.toLowerCase() === s.address.toLowerCase())) {
+      const ownedCases = cases.filter((c, i) => checks[i].toLowerCase() === s.address.toLowerCase())
+      if (ownedCases.length > 0) {
+        const caseId = ownedCases[0].id
+        const pendingRet = await reader().ptv2.getPendingReturn(caseId).catch(() => null)
+        p.hasPendingReturn = pendingRet && pendingRet.from !== ethers.ZeroAddress
+        p.returnTo = p.hasPendingReturn ? pendingRet.to : null
         const units = tree.units || []
         p.totalUnits = units.length
         const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
         p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
         p.expiryDate = tree.productDetails?.expiryDate || null
         p.ownsPallet = false
+        p.returnTarget = palletOwner
+        p.returnItemId = caseId
+        p.returnLevel = 1
         owned.push(p)
       }
     }))
@@ -97,7 +107,7 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
             <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-            {!p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} onDone={pallets.reload} />}
+            {!p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.returnItemId} level={p.returnLevel} productName={p.productName} manufacturer={p.returnTarget} onDone={pallets.reload} />}
             {!p.hasPendingReturn && <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>}
           </div>
         </div>

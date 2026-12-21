@@ -303,7 +303,6 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
   const [filter, setFilter] = useState('all')
 
   function getCategory(p) {
-    if (p.status === 3) return 'sold'
     const isMe = p.holder?.toLowerCase() === address.toLowerCase()
     const pendingOut = p.pendingTo && p.pendingTo !== ethers.ZeroAddress && p.pendingTo.toLowerCase() !== address.toLowerCase()
     if (pendingOut) return 'transit'
@@ -311,7 +310,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     return 'delivered'
   }
 
-  const counts = { all: 0, stock: 0, transit: 0, delivered: 0, sold: 0 }
+  const counts = { all: 0, stock: 0, transit: 0, delivered: 0 }
   if (visible) {
     for (const p of visible) { counts.all++; counts[getCategory(p)]++ }
   }
@@ -357,7 +356,6 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     { id: 'stock', label: 'In stock', count: counts.stock },
     { id: 'transit', label: 'In transit', count: counts.transit },
     { id: 'delivered', label: 'At partner', count: counts.delivered },
-    { id: 'sold', label: 'Sold', count: counts.sold },
     { id: 'returns', label: 'Returns', count: returnBadge },
     { id: 'deleted', label: 'Deleted', count: deletedCount },
   ]

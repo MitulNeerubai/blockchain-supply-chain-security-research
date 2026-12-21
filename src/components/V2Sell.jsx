@@ -60,7 +60,13 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
         p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
         p.expiryDate = tree.productDetails?.expiryDate || null
         p.ownsPallet = false
-        const upstream = checks.find(o => o !== ethers.ZeroAddress && o.toLowerCase() !== s.address.toLowerCase() && o.toLowerCase() !== p.manufacturer.toLowerCase())
+        let upstream = checks.find(o => o !== ethers.ZeroAddress && o.toLowerCase() !== s.address.toLowerCase() && o.toLowerCase() !== p.manufacturer.toLowerCase())
+        if (!upstream || upstream.toLowerCase() === p.manufacturer.toLowerCase()) {
+          const filter = reader().ptv2.filters.ItemTransferred(null, caseId)
+          const txEvents = await reader().ptv2.queryFilter(filter).catch(() => [])
+          const myTransfer = [...txEvents].reverse().find(ev => ev.args.to?.toLowerCase() === s.address.toLowerCase())
+          if (myTransfer) upstream = myTransfer.args.from
+        }
         p.returnTarget = upstream || palletOwner
         p.returnItemId = caseId
         p.returnLevel = 1

@@ -470,7 +470,7 @@ function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases,
   ))
 }
 
-export function V2IncomingPanel({ onAccepted }) {
+export function V2IncomingPanel({ onAccepted, showReturns = true }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -519,9 +519,9 @@ export function V2IncomingPanel({ onAccepted }) {
   const allTransfers = incoming.data ? (q ? incoming.data.filter(t => t.productName.toLowerCase().includes(q) || t.batchNumber.toLowerCase().includes(q) || t.itemId.toLowerCase().includes(q)) : incoming.data) : null
   const allReturns = incomingReturns.data ? (q ? incomingReturns.data.filter(r => r.productName.toLowerCase().includes(q) || (r.batchNumber || '').toLowerCase().includes(q) || r.itemId.toLowerCase().includes(q)) : incomingReturns.data) : null
   const grouped = allTransfers ? groupByFrom(allTransfers) : null
-  const isLoading = incoming.loading || incomingReturns.loading
-  const hasError = incoming.error || incomingReturns.error
-  const isEmpty = !allTransfers?.length && !allReturns?.length
+  const isLoading = incoming.loading || (showReturns && incomingReturns.loading)
+  const hasError = incoming.error || (showReturns && incomingReturns.error)
+  const isEmpty = !allTransfers?.length && (!showReturns || !allReturns?.length)
 
   function renderItem(t) {
     const levelName = ['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'
@@ -570,19 +570,86 @@ export function V2IncomingPanel({ onAccepted }) {
 
   return (
     <div className="stack">
-      <Card title="Incoming" subtitle="Shipments and return requests sent to you. Accept to take custody."
+      <Card title="Incoming" subtitle={showReturns ? "Shipments and return requests sent to you. Accept to take custody." : "Shipments sent to you. Accept to take custody."}
         actions={<Button variant="ghost" size="sm" onClick={() => { incoming.reload(); incomingReturns.reload() }}>Refresh</Button>}>
         <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
         {isLoading ? <Loading /> : hasError ? <Alert type="error">{incoming.error || incomingReturns.error}</Alert>
-          : isEmpty ? <Empty icon="📥" title={q ? 'No matching items' : 'No pending items'}>{q ? 'Try a different search term.' : 'When someone sends you a shipment or return request, it will appear here.'}</Empty>
+          : isEmpty ? <Empty icon="📥" title={q ? 'No matching items' : 'No pending items'}>{q ? 'Try a different search term.' : showReturns ? 'When someone sends you a shipment or return request, it will appear here.' : 'When a manufacturer sends you a shipment, it will appear here.'}</Empty>
           : <>
-            {allReturns?.length > 0 && allReturns.map(renderReturn)}
+            {showReturns && allReturns?.length > 0 && allReturns.map(renderReturn)}
             {grouped ? grouped.map(([addr, items]) => (
               <MfGroup key={addr} address={addr} d={d} count={items.length}>
                 {items.map(renderItem)}
               </MfGroup>
             )) : allTransfers?.map(renderItem)}
           </>}
+      </Card>
+    </div>
+  )
+}
+
+export function V2DtReturnsPanel({ onAccepted }) {
+  const s = useSession()
+  const d = useDirectory()
+  const { run, busy } = useTx()
+
+  const returns = useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return []
+    const checks = await Promise.all(pendingIds.map(async itemId => {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.to.toLowerCase() !== s.address.toLowerCase()) return null
+      const p = await reader().ptv2.getPallet(req.palletId)
+      return { itemId, from: req.from, to: req.to, palletId: req.palletId, level: Number(req.level), reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName, batchNumber: p.batchNumber || '' }
+    }))
+    return checks.filter(Boolean)
+  }, [s.address])
+
+  async function acceptReturn(itemId, fromName) {
+    await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(itemId), {
+      success: `Return accepted from ${fromName}.`,
+      onDone: () => { returns.reload(); onAccepted?.() },
+    })
+  }
+
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
+  const filtered = returns.data ? (q ? returns.data.filter(r => r.productName.toLowerCase().includes(q) || r.batchNumber.toLowerCase().includes(q) || r.itemId.toLowerCase().includes(q) || d.name(r.from).toLowerCase().includes(q)) : returns.data) : null
+  const grouped = filtered ? groupByFrom(filtered) : null
+
+  function renderReturn(req) {
+    const levelName = ['Pallet', 'Case', 'Box', 'Unit'][req.level] || 'Item'
+    return (
+      <div key={req.itemId} className="card" style={{ padding: 12, marginBottom: 8, borderLeft: '3px solid var(--warning, #f59e0b)' }}>
+        <div className="row-between">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <b>{req.productName}</b>
+              <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: '#ef4444' }}>Return request</span>
+            </div>
+            <div className="muted small" style={{ marginTop: 2 }}>From {d.name(req.from)} - {levelName} - Reason: {req.reason}</div>
+            <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(req.itemId)} <CopyButton text={req.itemId} label="Copy ID" /></div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptReturn(req.itemId, d.name(req.from))}>Accept return</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="stack">
+      <Card title="Returns" subtitle="Return requests from retailers. Accept to take custody back."
+        actions={<Button variant="ghost" size="sm" onClick={returns.reload}>Refresh</Button>}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, ID, or retailer..." />
+        {returns.loading ? <Loading /> : returns.error ? <Alert type="error">{returns.error}</Alert>
+          : !filtered?.length ? <Empty icon="📦" title={q ? 'No matching returns' : 'No pending returns'}>{q ? 'Try a different search term.' : 'When a retailer sends you a return request, it will appear here.'}</Empty>
+          : grouped ? grouped.map(([addr, items]) => (
+            <MfGroup key={addr} address={addr} d={d} count={items.length}>
+              {items.map(renderReturn)}
+            </MfGroup>
+          )) : filtered.map(renderReturn)}
       </Card>
     </div>
   )

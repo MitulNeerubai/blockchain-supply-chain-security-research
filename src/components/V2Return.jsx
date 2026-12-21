@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, fmtDate } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
+import { loadPalletTree } from '../lib/v2store'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { VerifyChainButton } from './V2History'
 import { Alert, Button, Card, CopyButton, Empty, Field, Loading, Modal } from './ui'
@@ -28,6 +29,38 @@ export function RecallButton({ palletId, itemId, productName, currentOwner, pend
   const { run, busy } = useTx()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [soldUnits, setSoldUnits] = useState(null)
+
+  useEffect(() => {
+    if (!open || pendingTransfer) { setSoldUnits(null); return }
+    ;(async () => {
+      const tree = loadPalletTree(palletId)
+      if (!tree) { setSoldUnits([]); return }
+      const units = (tree.units || []).filter(u => u.caseId === itemId)
+      if (!units.length) {
+        const allUnits = tree.units || []
+        if (allUnits.length) {
+          const infos = await Promise.all(allUnits.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+          const sold = []
+          infos.forEach((info, i) => {
+            if (info && Number(info.count) > 0) {
+              const u = allUnits[i]
+              const cs = tree.cases?.find(c => c.id === u.caseId)
+              sold.push({ id: u.id, serial: u.serial, caseSerial: cs?.serial, count: Number(info.count) })
+            }
+          })
+          setSoldUnits(sold)
+        } else { setSoldUnits([]) }
+        return
+      }
+      const infos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+      const sold = []
+      infos.forEach((info, i) => {
+        if (info && Number(info.count) > 0) sold.push({ id: units[i].id, serial: units[i].serial, count: Number(info.count) })
+      })
+      setSoldUnits(sold)
+    })()
+  }, [open, palletId, itemId, pendingTransfer])
 
   async function doRecall() {
     if (pendingTransfer) {
@@ -53,9 +86,27 @@ export function RecallButton({ palletId, itemId, productName, currentOwner, pend
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Recall</Button>
       {open && (
-        <Modal title={pendingTransfer ? `Cancel Transfer - ${productName}` : `Recall - ${productName}`} onClose={() => setOpen(false)} width={450}>
+        <Modal title={pendingTransfer ? `Cancel Transfer - ${productName}` : `Recall - ${productName}`} onClose={() => setOpen(false)} width={500}>
           <div className="stack" style={{ gap: 12 }}>
             <div className="kv-item"><div className="kv-k">{pendingTransfer ? 'Transfer pending to' : 'Currently held by'}</div><div className="kv-v">{d.name(currentOwner)}</div></div>
+            {!pendingTransfer && soldUnits && soldUnits.length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#ef4444' }}>
+                  {soldUnits.length} unit(s) already sold
+                </div>
+                <div style={{ maxHeight: 120, overflow: 'auto' }}>
+                  {soldUnits.map(u => (
+                    <div key={u.id} className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                      {u.caseSerial != null ? `Case ${u.caseSerial} / ` : ''}Unit {u.serial}: {short(u.id)} <CopyButton text={u.id} label="Copy unit ID" />
+                      <span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 8, fontSize: 10, fontWeight: 600, color: '#fff', background: '#ef4444', marginLeft: 4 }}>
+                        Sold{u.count > 1 ? ` ${u.count}x` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="muted small" style={{ marginTop: 6 }}>Recalling will not undo completed sales.</div>
+              </div>
+            )}
             {!pendingTransfer && (
               <Field label="Reason for recall *">
                 <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />

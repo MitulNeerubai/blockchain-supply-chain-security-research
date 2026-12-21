@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
+import { ethers } from 'ethers'
 import { EXPLORER, CHAIN_NAME, reader, loadMyDEK } from '../lib/chain'
 import { useDirectory, useWallet } from '../lib/app'
 import { errMsg, fmtDate, short } from '../lib/format'
 import { getProof, levelLabel, deserializePallet } from '../lib/merkle'
-import { loadPalletTree, importPalletJSON, savePalletTree } from '../lib/v2store'
+import { loadPalletTree, importPalletJSON, savePalletTree, listStoredPalletIds } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON, IPFS_GATEWAY } from '../lib/ipfs'
-import { Alert, Button, Card, CompanyLink, Loading } from '../components/ui'
+import { ensureTree } from '../components/V2Transfer'
+import { Alert, Button, Card, CompanyLink, CopyButton, Loading } from '../components/ui'
 import { ScanButton } from '../components/QRScanner'
 
 function parseV2FromHash() {
   const parts = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean)
-  if (parts[0] === 'verify' && parts[1] === 'v2' && parts[2] && parts[3]) {
-    return { palletId: decodeURIComponent(parts[2]), itemId: decodeURIComponent(parts[3]) }
+  if (parts[0] === 'verify' && parts[1] === 'v2' && parts[2]) {
+    if (parts[3]) return { palletId: decodeURIComponent(parts[2]), itemId: decodeURIComponent(parts[3]) }
+    return { lookupId: decodeURIComponent(parts[2]) }
   }
   return null
 }
@@ -25,24 +28,186 @@ export default function Verify() {
     return () => window.removeEventListener('hashchange', f)
   }, [])
 
-  if (v2) return <VerifyV2 palletId={v2.palletId} itemId={v2.itemId} />
+  if (v2?.palletId) return <VerifyV2 palletId={v2.palletId} itemId={v2.itemId} />
+  if (v2?.lookupId) return <VerifyLookup lookupId={v2.lookupId} />
   return <VerifyLanding />
 }
 
+function findItemInLocalTrees(itemId) {
+  const palletIds = listStoredPalletIds()
+  for (const pid of palletIds) {
+    const tree = loadPalletTree(pid)
+    if (!tree) continue
+    if (tree.idToIndex && tree.idToIndex[itemId] !== undefined) return { palletId: pid, itemId }
+    if (pid === itemId) return { palletId: pid, itemId: pid }
+  }
+  return null
+}
+
+async function findItemOnChain(itemId, signer) {
+  const allIds = await reader().ptv2.getAllPalletIds()
+  for (const pid of allIds) {
+    if (pid === itemId) return { palletId: pid, itemId: pid }
+    const p = await reader().ptv2.getPallet(pid)
+    if (p.manufacturer === ethers.ZeroAddress) continue
+    const tree = await ensureTree(pid, p.ipfsCID, signer)
+    if (!tree) continue
+    if (tree.idToIndex && tree.idToIndex[itemId] !== undefined) return { palletId: pid, itemId }
+  }
+  return null
+}
+
 function VerifyLanding() {
+  const w = useWallet()
+  const signer = w?.session?.signer || null
+  const [input, setInput] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [searchErr, setSearchErr] = useState('')
+
+  async function handleLookup(e) {
+    e.preventDefault()
+    const id = input.trim()
+    if (!id) return
+    setSearchErr('')
+    setSearching(true)
+    try {
+      const local = findItemInLocalTrees(id)
+      if (local) {
+        window.location.hash = `#/verify/v2/${local.palletId}/${local.itemId}`
+        setSearching(false)
+        return
+      }
+      const chain = await findItemOnChain(id, signer)
+      if (chain) {
+        window.location.hash = `#/verify/v2/${chain.palletId}/${chain.itemId}`
+        setSearching(false)
+        return
+      }
+      setSearchErr('Item not found. The ID may not exist on this chain, or the pallet tree data is encrypted. Try importing the pallet JSON file or connecting a supply chain wallet.')
+    } catch (err) {
+      setSearchErr(errMsg(err))
+    }
+    setSearching(false)
+  }
+
   return (
     <div className="page">
       <Card>
         <div className="row">
           <div className="grow">
             <b>Product Verification</b>
-            <div className="muted small">Scan a product QR code to verify its chain of custody on {CHAIN_NAME}. No wallet needed.</div>
+            <div className="muted small">Scan a product QR code or paste an item ID to verify its chain of custody on {CHAIN_NAME}.</div>
           </div>
           <ScanButton size="sm" label="Scan QR" />
         </div>
       </Card>
       <div className="stack" style={{ marginTop: 16 }}>
-        <Alert type="info">Scan a product's QR code to verify it on the blockchain, or <a href="#/products">browse all products</a>.</Alert>
+        <Card title="Verify by ID" subtitle="Paste any product ID - pallet, case, box, or unit.">
+          <form onSubmit={handleLookup} style={{ display: 'flex', gap: 8 }}>
+            <input className="input" style={{ flex: 1, fontFamily: 'monospace', fontSize: 12 }} placeholder="Paste a product ID (0x...)..." value={input} onChange={e => setInput(e.target.value)} />
+            <Button type="submit" size="sm" loading={searching} disabled={!input.trim()}>Verify</Button>
+          </form>
+          {searchErr && <Alert type="error" style={{ marginTop: 8 }}>{searchErr}</Alert>}
+          <ImportRow />
+        </Card>
+        <p className="footer-note">
+          Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> - <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer</a></>}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function ImportRow() {
+  const [importErr, setImportErr] = useState('')
+  const [imported, setImported] = useState(false)
+  async function handleImport(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImportErr('')
+    try { await importPalletJSON(file); setImported(true); setTimeout(() => setImported(false), 3000) }
+    catch (err) { setImportErr(err.message) }
+    e.target.value = ''
+  }
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div className="row" style={{ gap: 8 }}>
+        <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
+          Import pallet JSON <input type="file" accept=".json" onChange={handleImport} hidden />
+        </label>
+        {imported && <span className="muted small" style={{ color: '#10b981' }}>Imported - now paste the item ID above.</span>}
+      </div>
+      {importErr && <Alert type="error" style={{ marginTop: 4 }}>{importErr}</Alert>}
+    </div>
+  )
+}
+
+function VerifyLookup({ lookupId }) {
+  const w = useWallet()
+  const signer = w?.session?.signer || null
+  const [state, setState] = useState({ loading: true, err: '' })
+
+  useEffect(() => {
+    setState({ loading: true, err: '' })
+    ;(async () => {
+      const local = findItemInLocalTrees(lookupId)
+      if (local) {
+        window.location.hash = `#/verify/v2/${local.palletId}/${local.itemId}`
+        return
+      }
+      try {
+        const chain = await findItemOnChain(lookupId, signer)
+        if (chain) {
+          window.location.hash = `#/verify/v2/${chain.palletId}/${chain.itemId}`
+          return
+        }
+      } catch {}
+      setState({ loading: false, err: 'Item not found. Import the pallet JSON file or connect a supply chain wallet to decrypt encrypted data.' })
+    })()
+  }, [lookupId, signer])
+
+  async function handleImport(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      await importPalletJSON(file)
+      const local = findItemInLocalTrees(lookupId)
+      if (local) window.location.hash = `#/verify/v2/${local.palletId}/${local.itemId}`
+      else setState({ loading: false, err: 'Item ID not found in the imported file.' })
+    } catch (err) { setState({ loading: false, err: err.message }) }
+    e.target.value = ''
+  }
+
+  return (
+    <div className="page">
+      <Card>
+        <div className="row">
+          <div className="grow">
+            <b>Product Verification</b>
+            <div className="muted small">Looking up item ID...</div>
+          </div>
+          <ScanButton size="sm" label="Scan" />
+        </div>
+      </Card>
+      <div className="stack" style={{ marginTop: 16 }}>
+        <div className="card" style={{ padding: 14 }}>
+          <div className="muted small" style={{ marginBottom: 4 }}>Item ID</div>
+          <div style={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all', display: 'flex', alignItems: 'center', gap: 6 }}>
+            {short(lookupId)} <CopyButton text={lookupId} label="Copy ID" />
+          </div>
+        </div>
+        {state.loading && <div className="card"><Loading>Searching pallets for this item...</Loading></div>}
+        {state.err && (
+          <div>
+            <Alert type="error">{state.err}</Alert>
+            <div className="row" style={{ gap: 8, marginTop: 8 }}>
+              {!signer && <Button size="sm" onClick={() => w.connect().catch(() => {})}>Connect wallet to decrypt</Button>}
+              <label className="btn btn-ghost btn-sm" style={{ cursor: 'pointer' }}>
+                Import pallet JSON <input type="file" accept=".json" onChange={handleImport} hidden />
+              </label>
+            </div>
+          </div>
+        )}
         <p className="footer-note">
           Data read directly from the {CHAIN_NAME} blockchain{EXPLORER && <> - <a href={EXPLORER} target="_blank" rel="noreferrer">Block explorer</a></>}
         </p>

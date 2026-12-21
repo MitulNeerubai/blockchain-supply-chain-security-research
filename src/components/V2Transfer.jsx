@@ -251,7 +251,20 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
         }
       }
       setAvailableCases(available)
-      setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
+      const delivered = checks.filter(c => c.deliveredTo || c.pendingOut)
+      for (const c of delivered) {
+        const caseUnits = allUnits.filter(u => u.caseId === c.id)
+        if (caseUnits.length) {
+          const saleInfos = await Promise.all(caseUnits.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+          const sold = []
+          saleInfos.forEach((info, j) => {
+            if (info && Number(info.count) > 0) sold.push({ id: caseUnits[j].id, serial: caseUnits[j].serial, count: Number(info.count) })
+          })
+          c.totalUnits = caseUnits.length
+          c.soldUnits = sold
+        }
+      }
+      setDeliveredCases(delivered)
     })()
   }, [open, p.palletId, caseRefresh])
 
@@ -382,22 +395,37 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                   <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Shipped ({deliveredCases.length})</div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 6, marginBottom: 8 }}>
                     {deliveredCases.map(c => (
-                      <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
-                            <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(c.id)} <CopyButton text={c.id} label="Copy case ID" /></div>
+                      <div key={c.id} style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: 13 }}>
+                                Case {c.idx}
+                                {c.soldUnits?.length > 0 && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#ef4444' }}>{c.soldUnits.length}/{c.totalUnits} sold</span>}
+                              </div>
+                              <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(c.id)} <CopyButton text={c.id} label="Copy case ID" /></div>
+                            </div>
+                            <span style={{
+                              display: 'inline-block', padding: '2px 8px', borderRadius: 12,
+                              fontSize: 11, fontWeight: 600, color: '#fff',
+                              background: c.pendingOut ? '#f59e0b' : '#3b82f6',
+                            }}>
+                              {c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At ${d.name(c.deliveredTo)}`}
+                            </span>
                           </div>
-                          <span style={{
-                            display: 'inline-block', padding: '2px 8px', borderRadius: 12,
-                            fontSize: 11, fontWeight: 600, color: '#fff',
-                            background: c.pendingOut ? '#f59e0b' : '#3b82f6',
-                          }}>
-                            {c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At ${d.name(c.deliveredTo)}`}
-                          </span>
+                          {p.isMyPallet && (
+                            <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={() => { setCaseRefresh(k => k + 1); onReload() }} />
+                          )}
                         </div>
-                        {p.isMyPallet && (
-                          <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={() => { setCaseRefresh(k => k + 1); onReload() }} />
+                        {c.soldUnits?.length > 0 && (
+                          <div style={{ marginTop: 4 }}>
+                            {c.soldUnits.map(u => (
+                              <div key={u.id} className="muted" style={{ fontSize: 10, display: 'flex', alignItems: 'center', gap: 3, marginTop: 1 }}>
+                                Unit {u.serial}: {short(u.id)} <CopyButton text={u.id} label="Copy unit ID" />
+                                <span style={{ padding: '0 4px', borderRadius: 6, fontSize: 9, fontWeight: 600, color: '#fff', background: '#ef4444' }}>Sold{u.count > 1 ? ` ${u.count}x` : ''}</span>
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </div>
                     ))}

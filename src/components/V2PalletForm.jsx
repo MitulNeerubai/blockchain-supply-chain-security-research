@@ -548,12 +548,14 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [items, setItems] = useState(null)
+  const [soldInfo, setSoldInfo] = useState(null)
   const [recalling, setRecalling] = useState(false)
   const [progress, setProgress] = useState('')
   const toast = useToast()
 
   async function loadItems() {
     setOpen(true)
+    setSoldInfo(null)
     if (pendingTransfer) { setItems([]); return }
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, signer)
@@ -565,6 +567,22 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
       needsRecall: owners[i] !== ethers.ZeroAddress && owners[i].toLowerCase() !== address.toLowerCase(),
     })).filter(c => c.needsRecall)
     setItems(toRecall)
+
+    const units = tree.units || []
+    if (units.length) {
+      const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+      const sold = []
+      saleInfos.forEach((info, i) => {
+        if (info && Number(info.count) > 0) {
+          const u = units[i]
+          const cs = tree.cases?.find(c => c.id === u.caseId)
+          sold.push({ id: u.id, serial: u.serial, caseSerial: cs?.serial, count: Number(info.count) })
+        }
+      })
+      setSoldInfo(sold)
+    } else {
+      setSoldInfo([])
+    }
   }
 
   async function doCascadeRecall() {
@@ -639,6 +657,27 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
                 )}
                 {items.length === 0 && (
                   <p className="muted small">Only the pallet at {d.name(pallet.holder)} needs to be recalled.</p>
+                )}
+                {soldInfo && soldInfo.length > 0 && (
+                  <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#ef4444' }}>
+                      {soldInfo.length} of {pallet.numUnits} units already sold by downstream
+                    </div>
+                    <div style={{ maxHeight: 150, overflow: 'auto' }}>
+                      {soldInfo.map(u => (
+                        <div key={u.id} className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                          Case {u.caseSerial} / Unit {u.serial}: {short(u.id)} <CopyButton text={u.id} label="Copy unit ID" />
+                          <span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 8, fontSize: 10, fontWeight: 600, color: '#fff', background: '#ef4444', marginLeft: 4 }}>
+                            Sold{u.count > 1 ? ` ${u.count}x` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="muted small" style={{ marginTop: 6 }}>These units have already been sold to customers. Recalling the product will not undo completed sales.</div>
+                  </div>
+                )}
+                {soldInfo && soldInfo.length === 0 && items.length > 0 && (
+                  <Alert type="info">No units have been sold yet. All units are available.</Alert>
                 )}
                 <Field label="Reason for recall *">
                   <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />

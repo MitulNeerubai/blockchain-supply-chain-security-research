@@ -523,7 +523,10 @@ function PalletQRModal({ pallet, onClose }) {
           <div key={q.id} style={{ textAlign: 'center', padding: 8, border: '1px solid var(--border)', borderRadius: 8 }}>
             <img src={q.dataUrl} alt={q.label} style={{ width: 160, height: 160 }} />
             <div className="small"><b>{q.label}</b></div>
-            <div className="muted small" style={{ wordBreak: 'break-all' }}>{short(q.id)}</div>
+            <div className="muted small" style={{ wordBreak: 'break-all', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+              {short(q.id)}
+              <button onClick={() => { navigator.clipboard.writeText(q.id); }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--muted)', padding: 0 }} title="Copy full ID">📋</button>
+            </div>
           </div>
         ))}
       </div>

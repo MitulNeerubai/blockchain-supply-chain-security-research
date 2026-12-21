@@ -11,13 +11,26 @@ import { V2IncomingPanel } from '../components/V2Transfer'
 
 function usePendingIncomingCount(address) {
   return useLoad(async () => {
-    const ids = await reader().ptv2.getPendingTransferIds()
-    if (!ids.length) return 0
-    const checks = await Promise.all(ids.map(async id => {
-      const pt = await reader().ptv2.getPendingTransfer(id)
-      return pt.to.toLowerCase() === address.toLowerCase()
-    }))
-    return checks.filter(Boolean).length
+    const [transferIds, returnIds] = await Promise.all([
+      reader().ptv2.getPendingTransferIds(),
+      reader().ptv2.getPendingReturnIds(),
+    ])
+    let count = 0
+    if (transferIds.length) {
+      const checks = await Promise.all(transferIds.map(async id => {
+        const pt = await reader().ptv2.getPendingTransfer(id)
+        return pt.to.toLowerCase() === address.toLowerCase()
+      }))
+      count += checks.filter(Boolean).length
+    }
+    if (returnIds.length) {
+      const checks = await Promise.all(returnIds.map(async id => {
+        const req = await reader().ptv2.getPendingReturn(id)
+        return req.to.toLowerCase() === address.toLowerCase()
+      }))
+      count += checks.filter(Boolean).length
+    }
+    return count
   }, [address])
 }
 
@@ -66,15 +79,15 @@ export default function Retailer() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪' },
-        { id: 'products', label: 'Products', icon: '🛒' },
+        { id: 'products', label: 'Products', icon: '🛒', badge: inCount },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
       {tab === 'products' && (
         <div className="stack">
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
-            { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
+            { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'sold', label: 'Sold', count: soldCount },
           ]} />
           {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} refreshKey={refreshKey} />}

@@ -65,7 +65,7 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
     const proof = getProof(tree, unit.id)
     await run('v2sell:' + unit.id.slice(0, 10), () => s.write.ptv2.markSold(
       palletId, unit.id, proof.level, proof.parentId, proof.proof
-    ), { success: 'Unit marked as sold.' })
+    ), { success: 'Unit marked as sold.', onDone: pallets.reload })
   }
 
   const [search, setSearch] = useState('')

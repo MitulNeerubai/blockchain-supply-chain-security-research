@@ -317,7 +317,8 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
   if (searched) {
     for (const p of searched) { counts.all++; counts[getCategory(p)]++ }
   }
-  const filtered = (q || filter === 'all') ? searched : searched?.filter(p => getCategory(p) === filter)
+  const deleted = pallets.data?.filter(p => hidden.includes(p.palletId)) || []
+  const filtered = filter === 'deleted' ? deleted : (q || filter === 'all') ? searched : searched?.filter(p => getCategory(p) === filter)
 
   function confirmDelete() {
     if (!deleteTarget) return
@@ -350,7 +351,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload() },
+      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload(); onRefresh?.() },
     })
   }
 
@@ -371,7 +372,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
           const active = filter === f.id
           const hasAlert = f.alert && f.count > 0
           return (
-            <button key={f.id} onClick={() => setFilter(f.id === 'deleted' ? 'all' : f.id)} style={{
+            <button key={f.id} onClick={() => setFilter(f.id)} style={{
               padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
               fontSize: 13, fontWeight: 500,
               background: active ? 'var(--text)' : 'transparent',
@@ -397,6 +398,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / 86400000) : null
         const isMe = p.holder?.toLowerCase() === address.toLowerCase()
         const pendingIsMe = p.pendingTo?.toLowerCase() === address.toLowerCase()
+        const pendingOut = p.pendingTo && p.pendingTo !== ethers.ZeroAddress && !pendingIsMe
 
         let statusLabel, statusColor
         if (p.hasPendingReturn) {
@@ -438,12 +440,12 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
                 <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-                {(!isMe || (p.pendingTo && p.pendingTo !== ethers.ZeroAddress)) && !p.hasPendingReturn && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={p.holder} onDone={pallets.reload} />}
+                {!p.hasPendingReturn && (!isMe || pendingOut) && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={!isMe ? p.holder : p.pendingTo} pendingTransfer={isMe && pendingOut} onDone={() => { pallets.reload(); onRefresh?.() }} />}
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
-            {isMe && p.status !== 1 && (
+            {isMe && p.status !== 1 && !p.hasPendingReturn && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
                 <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
                   <option value="">Ship to distributor...</option>

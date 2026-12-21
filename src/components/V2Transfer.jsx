@@ -215,7 +215,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   const notInTransit = p.status !== 1
   const allShipped = p.shippedCases > 0 && p.shippedCases >= p.numCases
   const canOpen = notInTransit && !allShipped && p.numCases > 0 && !p.hasPendingReturn
-  const hasShippedCases = (p.deliveredCases || 0) > 0
+  const hasShippedCases = (p.shippedCases || 0) > 0
 
   useEffect(() => {
     if (!open && !recallMode) return
@@ -233,10 +233,11 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
           : owner.toLowerCase() === s.address.toLowerCase()
         const pendingOut = pt.from.toLowerCase() === s.address.toLowerCase()
         const deliveredTo = (!mine && !pendingOut && owner !== ethers.ZeroAddress) ? owner : null
-        return { ...c, mine, pendingOut, owner, deliveredTo, idx: i + 1 }
+        const pendingTo = pendingOut ? pt.to : null
+        return { ...c, mine, pendingOut, pendingTo, owner, deliveredTo, idx: i + 1 }
       }))
       setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
-      setDeliveredCases(checks.filter(c => c.deliveredTo))
+      setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
     })()
   }, [open, recallMode, p.palletId])
 
@@ -340,10 +341,10 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
       {/* Recall mode: show delivered cases with recall buttons */}
       {recallMode && (
         <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '2px solid #ef4444' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: '#ef4444' }}>Force recall cases from retailer</div>
-          <p className="muted small" style={{ marginBottom: 8 }}>This immediately transfers ownership back to you without the retailer's consent.</p>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: '#ef4444' }}>Recall cases from retailer</div>
+          <p className="muted small" style={{ marginBottom: 8 }}>Recall delivered cases or cancel in-transit transfers.</p>
           {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
-            <p className="muted small">No cases to recall. Cases may still be in transit (pending acceptance).</p>
+            <p className="muted small">No cases to recall.</p>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
               {deliveredCases.map(c => (
@@ -351,9 +352,9 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
                     <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
-                    <div className="muted" style={{ fontSize: 11 }}>At: {d.name(c.deliveredTo)}</div>
+                    <div className="muted" style={{ fontSize: 11 }}>{c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At: ${d.name(c.deliveredTo)}`}</div>
                   </div>
-                  <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.deliveredTo} onDone={onReload} />
+                  <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={onReload} />
                 </div>
               ))}
             </div>

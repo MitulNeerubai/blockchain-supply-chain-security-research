@@ -10,13 +10,26 @@ import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
 
 function usePendingIncomingCount(address) {
   return useLoad(async () => {
-    const ids = await reader().ptv2.getPendingTransferIds()
-    if (!ids.length) return 0
-    const checks = await Promise.all(ids.map(async id => {
-      const pt = await reader().ptv2.getPendingTransfer(id)
-      return pt.to.toLowerCase() === address.toLowerCase()
-    }))
-    return checks.filter(Boolean).length
+    const [transferIds, returnIds] = await Promise.all([
+      reader().ptv2.getPendingTransferIds(),
+      reader().ptv2.getPendingReturnIds(),
+    ])
+    let count = 0
+    if (transferIds.length) {
+      const checks = await Promise.all(transferIds.map(async id => {
+        const pt = await reader().ptv2.getPendingTransfer(id)
+        return pt.to.toLowerCase() === address.toLowerCase()
+      }))
+      count += checks.filter(Boolean).length
+    }
+    if (returnIds.length) {
+      const checks = await Promise.all(returnIds.map(async id => {
+        const req = await reader().ptv2.getPendingReturn(id)
+        return req.to.toLowerCase() === address.toLowerCase()
+      }))
+      count += checks.filter(Boolean).length
+    }
+    return count
   }, [address])
 }
 
@@ -67,15 +80,15 @@ export default function Distributor() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
-        { id: 'products', label: 'Products', icon: '📦' },
+        { id: 'products', label: 'Products', icon: '📦', badge: inCount },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
       {tab === 'products' && (
         <div className="stack">
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
-            { id: 'pallets', label: 'Your pallets', count: palletCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
+            { id: 'pallets', label: 'Your pallets', count: palletCount },
           ]} />
           {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} />}
           {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} />}

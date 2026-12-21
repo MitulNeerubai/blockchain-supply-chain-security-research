@@ -22,7 +22,7 @@ export function usePendingReturnCount(address) {
   }, [address])
 }
 
-export function RecallButton({ palletId, itemId, productName, currentOwner, onDone }) {
+export function RecallButton({ palletId, itemId, productName, currentOwner, pendingTransfer, onDone }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -30,32 +30,41 @@ export function RecallButton({ palletId, itemId, productName, currentOwner, onDo
   const [reason, setReason] = useState('')
 
   async function doRecall() {
-    const p = await reader().ptv2.getPallet(palletId)
-    const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
-    if (!tree) { alert('Tree data not found.'); return }
-    const proof = getProof(tree, itemId)
-    await run('v2recall:' + itemId.slice(0, 10), () => s.write.ptv2.recallItem(
-      palletId, itemId, proof.level, proof.parentId, proof.proof, reason.trim()
-    ), {
-      success: `Item recalled from ${d.name(currentOwner)}.`,
-      onDone: () => { setOpen(false); setReason(''); onDone?.() },
-    })
+    if (pendingTransfer) {
+      await run('v2cancel:' + itemId.slice(0, 10), () => s.write.ptv2.cancelTransfer(itemId), {
+        success: 'Transfer cancelled. Item returned to your custody.',
+        onDone: () => { setOpen(false); setReason(''); onDone?.() },
+      })
+    } else {
+      const p = await reader().ptv2.getPallet(palletId)
+      const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
+      if (!tree) { alert('Tree data not found.'); return }
+      const proof = getProof(tree, itemId)
+      await run('v2recall:' + itemId.slice(0, 10), () => s.write.ptv2.recallItem(
+        palletId, itemId, proof.level, proof.parentId, proof.proof, reason.trim()
+      ), {
+        success: `Item recalled from ${d.name(currentOwner)}.`,
+        onDone: () => { setOpen(false); setReason(''); onDone?.() },
+      })
+    }
   }
 
   return (
     <>
       <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Recall</Button>
       {open && (
-        <Modal title={`Recall - ${productName}`} onClose={() => setOpen(false)} width={450}>
+        <Modal title={pendingTransfer ? `Cancel Transfer - ${productName}` : `Recall - ${productName}`} onClose={() => setOpen(false)} width={450}>
           <div className="stack" style={{ gap: 12 }}>
-            <div className="kv-item"><div className="kv-k">Currently held by</div><div className="kv-v">{d.name(currentOwner)}</div></div>
-            <Field label="Reason for recall *">
-              <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
-            </Field>
-            <Alert type="warning">Force recall immediately transfers ownership back to you without the holder's consent.</Alert>
+            <div className="kv-item"><div className="kv-k">{pendingTransfer ? 'Transfer pending to' : 'Currently held by'}</div><div className="kv-v">{d.name(currentOwner)}</div></div>
+            {!pendingTransfer && (
+              <Field label="Reason for recall *">
+                <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+              </Field>
+            )}
+            <Alert type="warning">{pendingTransfer ? 'This cancels the pending transfer before it is accepted.' : 'Force recall immediately transfers ownership back to you without the holder\'s consent.'}</Alert>
             <div className="row-between">
               <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button disabled={!reason.trim()} loading={!!busy} onClick={doRecall}>Force recall</Button>
+              <Button disabled={!pendingTransfer && !reason.trim()} loading={!!busy} onClick={doRecall}>{pendingTransfer ? 'Cancel transfer' : 'Force recall'}</Button>
             </div>
           </div>
         </Modal>

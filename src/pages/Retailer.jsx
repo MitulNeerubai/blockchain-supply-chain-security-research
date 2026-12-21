@@ -22,6 +22,23 @@ function usePendingIncomingCount(address) {
   }, [address])
 }
 
+function FilterChips({ value, onChange, filters }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      {filters.map(f => (
+        <button key={f.id} onClick={() => onChange(f.id)} style={{
+          padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
+          fontSize: 13, fontWeight: 500,
+          background: value === f.id ? 'var(--text)' : 'transparent',
+          color: value === f.id ? 'var(--bg)' : 'var(--text)',
+        }}>
+          {f.label} ({f.count})
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export default function Retailer() {
   const s = useSession()
   const standing = useStanding()
@@ -30,6 +47,7 @@ export default function Retailer() {
   const pendingReturns = usePendingReturnCount(s.address)
   const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
+  const [productFilter, setProductFilter] = useState('sell')
 
   const facts = {
     loading: standing.loading,
@@ -43,17 +61,24 @@ export default function Retailer() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪' },
-        { id: 'incoming', label: 'Incoming', icon: '📥', badge: inCount },
-        { id: 'sell', label: 'Products', icon: '🛒' },
-        { id: 'sold', label: 'Sold', icon: '✅' },
-        { id: 'returns', label: 'Returns', icon: '↩', badge: returnBadge },
+        { id: 'products', label: 'Products', icon: '🛒', badge: inCount + returnBadge || undefined },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
-      {tab === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
-      {tab === 'sell' && <V2SellPanel />}
-      {tab === 'sold' && <V2SoldPanel />}
-      {tab === 'returns' && <V2ReturnPanel />}
+      {tab === 'products' && (
+        <div className="stack">
+          <FilterChips value={productFilter} onChange={setProductFilter} filters={[
+            { id: 'sell', label: 'Your products', count: '-' },
+            { id: 'incoming', label: 'Incoming', count: inCount },
+            { id: 'sold', label: 'Sold', count: '-' },
+            { id: 'returns', label: 'Returns', count: returnBadge },
+          ]} />
+          {productFilter === 'sell' && <V2SellPanel />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
+          {productFilter === 'sold' && <V2SoldPanel />}
+          {productFilter === 'returns' && <V2ReturnPanel />}
+        </div>
+      )}
       {tab === 'licences' && (
         <div className="stack">
           <LicenceBanner standing={standing} />

@@ -10,7 +10,7 @@ import { useDirectory } from '../lib/app'
 import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
-import { RecallButton } from './V2Return'
+import { RecallButton, V2RecallPanel } from './V2Return'
 import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat, useToast } from './ui'
 import QRCode from 'qrcode'
 
@@ -263,7 +263,7 @@ function hidePallet(id) {
   if (!list.includes(id)) { list.push(id); localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)) }
 }
 
-export function V2PalletList({ address, onLoaded, refreshKey }) {
+export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, onRefresh }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -352,21 +352,18 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
     })
   }
 
-  if (pallets.loading) return <Loading />
-  if (pallets.error) return <Alert type="error">{pallets.error}</Alert>
-  if (!visible?.length) return <Empty icon="📦" title="No pallets yet">Create your first pallet above.</Empty>
-
   const filters = [
     { id: 'all', label: 'All', count: counts.all },
     { id: 'stock', label: 'In stock', count: counts.stock },
     { id: 'transit', label: 'In transit', count: counts.transit },
     { id: 'delivered', label: 'At partner', count: counts.delivered },
     { id: 'sold', label: 'Sold', count: counts.sold },
+    { id: 'returns', label: 'Returns', count: returnBadge },
     { id: 'deleted', label: 'Deleted', count: deletedCount },
   ]
 
   return (
-    <>
+    <Card title="Your pallets" actions={<Button variant="ghost" size="sm" onClick={onRefresh || pallets.reload}>Refresh</Button>}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {filters.map(f => (
           <button key={f.id} onClick={() => setFilter(f.id === 'deleted' ? 'all' : f.id)} style={{
@@ -379,7 +376,15 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
           </button>
         ))}
       </div>
-      {filtered.map(p => {
+      {filter === 'returns' ? (
+        <V2RecallPanel />
+      ) : pallets.loading ? (
+        <Loading />
+      ) : pallets.error ? (
+        <Alert type="error">{pallets.error}</Alert>
+      ) : !filtered?.length ? (
+        <Empty icon="📦" title="No pallets yet">Create your first pallet above.</Empty>
+      ) : filtered.map(p => {
         const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
         const daysLeft = p.expiryDate ? Math.ceil((new Date(p.expiryDate) - new Date()) / 86400000) : null
         const isMe = p.holder?.toLowerCase() === address.toLowerCase()
@@ -442,7 +447,6 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
           </div>
         )
       })}
-      <Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>
       {qrPallet && <PalletQRModal pallet={qrPallet} onClose={() => setQrPallet(null)} />}
       {deleteTarget && (
         <Modal title="Delete product" onClose={() => setDeleteTarget(null)} width={480}>
@@ -457,7 +461,7 @@ export function V2PalletList({ address, onLoaded, refreshKey }) {
           </div>
         </Modal>
       )}
-    </>
+    </Card>
   )
 }
 

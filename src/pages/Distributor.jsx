@@ -31,7 +31,7 @@ function FilterChips({ value, onChange, filters }) {
           background: value === f.id ? 'var(--text)' : 'transparent',
           color: value === f.id ? 'var(--bg)' : 'var(--text)',
         }}>
-          {f.label} ({f.count})
+          {f.label}{f.count != null ? ` (${f.count})` : ''}
         </button>
       ))}
     </div>
@@ -49,6 +49,7 @@ export default function Distributor() {
   const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
   const [productFilter, setProductFilter] = useState('pallets')
+  const [palletCount, setPalletCount] = useState(null)
 
   const facts = {
     loading: standing.loading || partners.loading,
@@ -71,11 +72,11 @@ export default function Distributor() {
       {tab === 'products' && (
         <div className="stack">
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
-            { id: 'pallets', label: 'Your pallets', count: '-' },
+            { id: 'pallets', label: 'Your pallets', count: palletCount },
             { id: 'incoming', label: 'Incoming', count: inCount },
             { id: 'returns', label: 'Returns', count: returnBadge },
           ]} />
-          {productFilter === 'pallets' && <V2TransferPanel />}
+          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} />}
           {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload() }} />}
           {productFilter === 'returns' && <V2ReturnPanel />}
         </div>

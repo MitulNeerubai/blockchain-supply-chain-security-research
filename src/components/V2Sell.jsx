@@ -10,7 +10,7 @@ import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
-export function V2SellPanel() {
+export function V2SellPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -67,6 +67,8 @@ export function V2SellPanel() {
 
   const grouped = pallets.data ? groupByMf(pallets.data) : null
 
+  useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
+
   function renderPallet(p) {
     const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
     return (
@@ -109,7 +111,7 @@ export function V2SellPanel() {
   )
 }
 
-export function V2SoldPanel() {
+export function V2SoldPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
 
@@ -137,6 +139,8 @@ export function V2SoldPanel() {
   }, [s.address])
 
   const grouped = sold.data ? groupByMf(sold.data) : null
+
+  useEffect(() => { if (sold.data) onLoaded?.(sold.data.reduce((n, p) => n + p.soldUnits.length, 0)) }, [sold.data])
 
   function renderSoldPallet(p) {
     return (

@@ -52,7 +52,7 @@ export async function ensureTree(palletId, ipfsCID, signer) {
 
 export { parseIpfsPointer }
 
-export function V2TransferPanel() {
+export function V2TransferPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -150,6 +150,8 @@ export function V2TransferPanel() {
   }
 
   const grouped = pallets.data ? groupByMf(pallets.data) : null
+
+  useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
 
   return (
     <div className="stack">

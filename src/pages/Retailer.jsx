@@ -32,7 +32,7 @@ function FilterChips({ value, onChange, filters }) {
           background: value === f.id ? 'var(--text)' : 'transparent',
           color: value === f.id ? 'var(--bg)' : 'var(--text)',
         }}>
-          {f.label} ({f.count})
+          {f.label}{f.count != null ? ` (${f.count})` : ''}
         </button>
       ))}
     </div>
@@ -48,6 +48,8 @@ export default function Retailer() {
   const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
   const [productFilter, setProductFilter] = useState('sell')
+  const [sellCount, setSellCount] = useState(null)
+  const [soldCount, setSoldCount] = useState(null)
 
   const facts = {
     loading: standing.loading,
@@ -68,14 +70,14 @@ export default function Retailer() {
       {tab === 'products' && (
         <div className="stack">
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
-            { id: 'sell', label: 'Your products', count: '-' },
+            { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'incoming', label: 'Incoming', count: inCount },
-            { id: 'sold', label: 'Sold', count: '-' },
+            { id: 'sold', label: 'Sold', count: soldCount },
             { id: 'returns', label: 'Returns', count: returnBadge },
           ]} />
-          {productFilter === 'sell' && <V2SellPanel />}
+          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} />}
           {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
-          {productFilter === 'sold' && <V2SoldPanel />}
+          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} />}
           {productFilter === 'returns' && <V2ReturnPanel />}
         </div>
       )}

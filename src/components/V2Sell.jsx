@@ -10,7 +10,7 @@ import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, CopyButton, Empty, Loading, Modal, SearchBar } from './ui'
 
-export function V2SellPanel({ onLoaded, refreshKey }) {
+export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -82,7 +82,7 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
     const proof = getProof(tree, unit.id)
     await run('v2sell:' + unit.id.slice(0, 10), () => s.write.ptv2.markSold(
       palletId, unit.id, proof.level, proof.parentId, proof.proof
-    ), { success: 'Unit marked as sold.', onDone: pallets.reload })
+    ), { success: 'Unit marked as sold.', onDone: () => { pallets.reload(); onSold?.() } })
   }
 
   const [search, setSearch] = useState('')

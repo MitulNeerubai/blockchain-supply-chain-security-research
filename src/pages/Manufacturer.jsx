@@ -14,7 +14,7 @@ export default function Manufacturer() {
   const standing = useStanding()
   const partners = useActiveLicensees()
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
-  const [tab, setTab] = useState('licences')
+  const [tab, setTab] = useState('products')
   const pendingReturns = usePendingReturnCount(s.address)
   const returnBadge = pendingReturns.data?.incoming || 0
   const [palletCount, setPalletCount] = useState(0)

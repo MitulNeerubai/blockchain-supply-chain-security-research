@@ -50,7 +50,7 @@ export default function Distributor() {
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
-  const [tab, setTab] = useState('licences')
+  const [tab, setTab] = useState('products')
   const [productFilter, setProductFilter] = useState('pallets')
   const [palletCount, setPalletCount] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)

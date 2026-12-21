@@ -550,21 +550,23 @@ function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTr
         setProgress(`Recalling case ${i + 1} of ${items.length} from ${d.name(c.owner)}...`)
         try {
           const proof = getProof(tree, c.id)
-          await writer.ptv2.recallItem(pallet.palletId, c.id, proof.level, proof.parentId, proof.proof, reason.trim())
+          const tx = await writer.ptv2.recallItem(pallet.palletId, c.id, proof.level, proof.parentId, proof.proof, reason.trim())
+          await tx.wait()
         } catch (e) { console.error('Case recall failed', c.id, e) }
       }
     }
 
     if (pendingTransfer) {
       setProgress('Cancelling transfer...')
-      try { await writer.ptv2.cancelTransfer(pallet.palletId) } catch (e) { console.error('Cancel failed', e) }
+      try { const tx = await writer.ptv2.cancelTransfer(pallet.palletId); await tx.wait() } catch (e) { console.error('Cancel failed', e) }
     } else {
       const palletOwner = await reader().ptv2.getItemOwner(pallet.palletId)
       if (palletOwner !== ethers.ZeroAddress && palletOwner.toLowerCase() !== address.toLowerCase()) {
         setProgress('Recalling pallet...')
         try {
           const proof = getProof(tree, pallet.palletId)
-          await writer.ptv2.recallItem(pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, reason.trim())
+          const tx = await writer.ptv2.recallItem(pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, reason.trim())
+          await tx.wait()
         } catch (e) { console.error('Pallet recall failed', e) }
       }
     }

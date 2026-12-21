@@ -17,22 +17,31 @@ function setSeenBlock(addr, block) {
 async function loadRecallEvents(address) {
   const ptv2 = reader().ptv2
   const addr = address.toLowerCase()
-  const recalled = await ptv2.queryFilter('ItemRecalled').catch(() => [])
+  let recalled = []
+  try {
+    recalled = await ptv2.queryFilter(ptv2.filters.ItemRecalled(), 0, 'latest')
+  } catch (e) {
+    console.error('Recall event query failed:', e)
+    return []
+  }
   const events = []
   for (const ev of recalled) {
-    const args = ev.args
-    if (args.from.toLowerCase() === addr) {
-      const p = await ptv2.getPallet(args.palletId).catch(() => null)
+    try {
+      const evFrom = ev.args?.[3] || ev.args?.from
+      if (!evFrom) continue
+      if (evFrom.toLowerCase() !== addr) continue
+      const palletId = ev.args[0] || ev.args.palletId
+      const itemId = ev.args[1] || ev.args.itemId
+      const mfAddr = ev.args[2] || ev.args.manufacturer
+      const level = ev.args[4] ?? ev.args.level
+      const reason = ev.args[5] ?? ev.args.reason
+      const p = await ptv2.getPallet(palletId).catch(() => null)
       events.push({
-        block: ev.blockNumber,
-        palletId: args.palletId,
-        itemId: args.itemId,
-        by: args.manufacturer,
-        level: Number(args.level),
-        reason: args.reason,
+        block: ev.blockNumber, palletId, itemId,
+        by: mfAddr, level: Number(level), reason,
         productName: p?.productName || 'Unknown',
       })
-    }
+    } catch (e) { console.error('Event parse error:', e, ev) }
   }
   events.sort((a, b) => b.block - a.block)
   return events
@@ -46,11 +55,12 @@ export function useRecallCount(address) {
       const ptv2 = reader().ptv2
       const addr = address.toLowerCase()
       const seenBlock = getSeenBlock(address)
-      const recalled = await ptv2.queryFilter('ItemRecalled').catch(() => [])
+      const recalled = await ptv2.queryFilter(ptv2.filters.ItemRecalled(), 0, 'latest').catch(e => { console.error('Recall count query failed:', e); return [] })
       let n = 0
       for (const ev of recalled) {
         if (ev.blockNumber <= seenBlock) continue
-        if (ev.args.from.toLowerCase() === addr) n++
+        const evFrom = ev.args?.[3] || ev.args?.from
+        if (evFrom?.toLowerCase() === addr) n++
       }
       setCount(n)
     } catch {}

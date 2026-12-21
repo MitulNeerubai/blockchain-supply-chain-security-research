@@ -87,8 +87,7 @@ export default function Distributor() {
         <div className="stack">
           <LicenceBanner standing={standing} />
           <LicenceApply />
-          <SearchBar value={search} onChange={setSearch} placeholder="Search licences..." />
-          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} search={search} />
+          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />
         </div>
       )}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}

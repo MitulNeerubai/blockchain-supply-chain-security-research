@@ -3,14 +3,14 @@ import { ethers } from 'ethers'
 import { reader, grantIPFSAccess } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, errMsg } from '../lib/format'
-import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
+import { getMultiProof, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, Modal, useToast } from './ui'
+import { Alert, Button, Card, Empty, Loading, useToast } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
   if (!ipfsCID) return null
@@ -58,8 +58,6 @@ export function V2TransferPanel() {
   const partners = useActiveLicensees()
   const { run, busy } = useTx()
   const toast = useToast()
-  const [transferModal, setTransferModal] = useState(null)
-  const [shipTos, setShipTos] = useState({})
 
   const pallets = useLoad(async () => {
     const allIds = await reader().ptv2.getAllPalletIds()
@@ -125,34 +123,6 @@ export function V2TransferPanel() {
     return result
   }, [s.address])
 
-  async function shipPallet(pallet, overrideTo) {
-    const to = overrideTo || shipTos[pallet.palletId]
-    if (!to) return
-    const p = await reader().ptv2.getPallet(pallet.palletId)
-    const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
-    if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
-    const ptr = parseIpfsPointer(p.ipfsCID)
-    let keyGranted = false
-    if (ptr) {
-      const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
-      try {
-        await grantIPFSAccess(s.signer, ptr.cid, to)
-        keyGranted = true
-        toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
-      } catch (e) {
-        toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
-      }
-    }
-    const proof = getProof(tree, pallet.palletId)
-    await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
-      pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
-    ), {
-      success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
-        + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload() },
-    })
-  }
-
   async function batchTransferItems(pallet, itemIds, to) {
     const p = await reader().ptv2.getPallet(pallet.palletId)
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
@@ -175,7 +145,7 @@ export function V2TransferPanel() {
     ), {
       success: `${itemIds.length} case(s) transfer initiated to ${d.name(to)}.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: () => { setTransferModal(null); pallets.reload() },
+      onDone: () => pallets.reload(),
     })
   }
 
@@ -183,28 +153,16 @@ export function V2TransferPanel() {
 
   return (
     <div className="stack">
-      <Card title="Your products" subtitle="Products you own. Ship to a licensed partner or select individual cases."
+      <Card title="Your pallets" subtitle="Pallets you received from manufacturers. Open a pallet to select cases and send them to a retailer."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
-          : !pallets.data?.length ? <Empty icon="📦" title="No products yet">Products you own will appear here after you accept them.</Empty>
+          : !pallets.data?.length ? <Empty icon="📦" title="No pallets yet">Pallets you receive from manufacturers will appear here after you accept them.</Empty>
           : grouped ? grouped.map(([mfAddr, items]) => (
             <MfGroup key={mfAddr} address={mfAddr} d={d} count={items.length}>
-              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} shipTos={shipTos} setShipTos={setShipTos} onShip={shipPallet} onSelectCases={setTransferModal} busy={busy} />)}
+              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
             </MfGroup>
-          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} shipTos={shipTos} setShipTos={setShipTos} onShip={shipPallet} onSelectCases={setTransferModal} busy={busy} />)}
+          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
       </Card>
-      {transferModal && (
-        <TransferModal
-          pallet={transferModal}
-          partners={partners.data || []}
-          onTransferPallet={(pallet, to) => shipPallet(pallet, to)}
-          onBatchTransfer={batchTransferItems}
-          busy={busy}
-          palletOnly={false}
-          me={s.address}
-          onClose={() => setTransferModal(null)}
-        />
-      )}
     </div>
   )
 }
@@ -235,14 +193,52 @@ export function MfGroup({ address, d, children, count }) {
   )
 }
 
-function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCases, busy }) {
+function PalletCard({ p, s, d, partners, onTransfer, busy }) {
+  const [open, setOpen] = useState(false)
+  const [selectedItems, setSelectedItems] = useState([])
+  const [availableCases, setAvailableCases] = useState(null)
+  const [to, setTo] = useState('')
+
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
   const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
   const notInTransit = p.status !== 1
-  const canShipPallet = notInTransit && p.isMyPallet
-  const canSelectCases = notInTransit && !(p.shippedCases > 0 && p.shippedCases >= p.numCases)
+  const allShipped = p.shippedCases > 0 && p.shippedCases >= p.numCases
+  const canOpen = notInTransit && !allShipped && p.numCases > 0
+
+  useEffect(() => {
+    if (!open) return
+    const tree = loadPalletTree(p.palletId)
+    const cases = tree?.cases || []
+    if (!cases.length) { setAvailableCases([]); return }
+    ;(async () => {
+      const checks = await Promise.all(cases.map(async c => {
+        const [owner, pt] = await Promise.all([
+          reader().ptv2.getItemOwner(c.id),
+          reader().ptv2.getPendingTransfer(c.id),
+        ])
+        const mine = owner === ethers.ZeroAddress
+          ? p.isMyPallet
+          : owner.toLowerCase() === s.address.toLowerCase()
+        const pendingOut = pt.from.toLowerCase() === s.address.toLowerCase()
+        return { ...c, mine, pendingOut }
+      }))
+      setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
+    })()
+  }, [open, p.palletId])
+
+  const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
+
+  const handleTransfer = () => {
+    if (!to || !selectedItems.length) return
+    onTransfer(p, selectedItems, to)
+    setSelectedItems([])
+    setOpen(false)
+  }
+
   return (
-    <div className="card" style={{ padding: 14, marginBottom: 8 }}>
+    <div className="card" style={{ padding: 14, marginBottom: 8, border: open ? '2px solid var(--accent, #3b82f6)' : undefined }}>
+      {/* Pallet header */}
       <div className="row-between">
         <div>
           <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
@@ -261,16 +257,60 @@ function PalletCard({ p, s, d, partners, shipTos, setShipTos, onShip, onSelectCa
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
-          {canSelectCases && p.numCases > 0 && <Button size="sm" variant="ghost" onClick={() => onSelectCases(p)}>Select cases</Button>}
+          {canOpen && (
+            <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]) }}>
+              {open ? 'Close' : 'Open pallet'}
+            </Button>
+          )}
         </div>
       </div>
-      {canShipPallet && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
-          <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
-            <option value="">Ship whole pallet to partner...</option>
-            {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
-          </select>
-          <Button size="sm" variant="primary" disabled={!shipTos[p.palletId] || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => onShip(p)}>Ship &rarr;</Button>
+
+      {/* Expanded: case selection inline */}
+      {open && (
+        <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Select cases to send to retailer</div>
+
+          {availableCases === null ? <Loading /> : !availableCases.length ? (
+            <p className="muted small">All cases have been shipped or are pending transfer.</p>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <span className="muted small">{availableCases.length} case(s) available</span>
+                {availableCases.length > 1 && <Button size="sm" variant="ghost" onClick={selectAll}>Select all</Button>}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6, marginBottom: 12 }}>
+                {availableCases.map((c, i) => {
+                  const checked = selectedItems.includes(c.id)
+                  return (
+                    <label key={c.id} style={{
+                      display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
+                      borderRadius: 8, cursor: 'pointer',
+                      border: checked ? '2px solid var(--accent, #3b82f6)' : '1px solid var(--border)',
+                      background: checked ? 'var(--accent-bg, rgba(59,130,246,0.08))' : 'transparent',
+                    }}>
+                      <input type="checkbox" checked={checked} onChange={() => toggleItem(c.id)} />
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>Case {i + 1}</div>
+                        <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+
+              {selectedItems.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                  <select className="select" style={{ flex: 1 }} value={to} onChange={e => setTo(e.target.value)}>
+                    <option value="">Select retailer...</option>
+                    {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
+                  </select>
+                  <Button size="sm" variant="primary" disabled={!to || !!busy} loading={busy === 'v2batch:' + p.palletId.slice(0, 10)} onClick={handleTransfer}>
+                    Send {selectedItems.length} case(s)
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>
@@ -333,97 +373,6 @@ function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases 
     }}>
       {label}
     </span>
-  )
-}
-
-function TransferModal({ pallet, partners, onTransferPallet, onBatchTransfer, busy, palletOnly, me, onClose }) {
-  const d = useDirectory()
-  const [mode, setMode] = useState('pallet')
-  const [to, setTo] = useState(partners[0]?.holder || '')
-  const [selectedItems, setSelectedItems] = useState([])
-  const [availableCases, setAvailableCases] = useState(null)
-
-  const tree = loadPalletTree(pallet.palletId)
-  const cases = tree?.cases || []
-
-  useEffect(() => {
-    if (palletOnly || !cases.length) return
-    ;(async () => {
-      const checks = await Promise.all(cases.map(async c => {
-        const [owner, pt] = await Promise.all([
-          reader().ptv2.getItemOwner(c.id),
-          reader().ptv2.getPendingTransfer(c.id),
-        ])
-        const mine = owner === ethers.ZeroAddress
-          ? pallet.isMyPallet
-          : owner.toLowerCase() === me.toLowerCase()
-        const pendingOut = pt.from.toLowerCase() === me.toLowerCase()
-        return { ...c, mine, pendingOut }
-      }))
-      setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
-    })()
-  }, [pallet.palletId])
-
-  const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
-
-  const submit = () => {
-    if (!to) return
-    if (mode === 'pallet') onTransferPallet(pallet, to)
-    else onBatchTransfer(pallet, selectedItems, to)
-  }
-
-  const shownCases = availableCases ?? []
-
-  return (
-    <Modal title={`Transfer - ${pallet.productName}`} onClose={onClose} width={600}>
-      <div className="stack" style={{ gap: 12 }}>
-        <div>
-          <label className="field-label">Recipient</label>
-          <select className="select" value={to} onChange={e => setTo(e.target.value)}>
-            <option value="">Select...</option>
-            {partners.map(p => <option key={p.holder} value={p.holder}>{d.name(p.holder)} ({short(p.holder)})</option>)}
-          </select>
-        </div>
-
-        {!palletOnly && (
-          <div className="row" style={{ gap: 8 }}>
-            <Button size="sm" variant={mode === 'pallet' ? 'primary' : 'ghost'} onClick={() => { setMode('pallet'); setSelectedItems([]) }}>Whole pallet</Button>
-            <Button size="sm" variant={mode === 'items' ? 'primary' : 'ghost'} onClick={() => { setMode('items'); setSelectedItems([]) }}>Select cases</Button>
-          </div>
-        )}
-
-        {mode === 'pallet' ? (
-          <p className="muted small">Initiates a transfer of the entire pallet. The recipient must accept it before ownership moves.</p>
-        ) : (
-          <div>
-            <p className="muted small" style={{ marginBottom: 8 }}>Select cases to transfer. The recipient must accept each one:</p>
-            {availableCases === null ? <Loading /> : !shownCases.length ? (
-              <p className="muted small">All cases have already been shipped or are pending transfer.</p>
-            ) : (
-              <div style={{ maxHeight: 300, overflow: 'auto' }}>
-                {shownCases.map((c, i) => (
-                  <label key={c.id} className="check" style={{ display: 'flex', gap: 8, padding: '4px 0' }}>
-                    <input type="checkbox" checked={selectedItems.includes(c.id)} onChange={() => toggleItem(c.id)} />
-                    <span>Case {i + 1} <span className="muted small">({short(c.id)})</span></span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="row-between">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button
-            disabled={!to || (mode === 'items' && !selectedItems.length)}
-            loading={!!busy}
-            onClick={submit}
-          >
-            {mode === 'pallet' ? 'Transfer pallet' : `Transfer ${selectedItems.length} case(s)`}
-          </Button>
-        </div>
-      </div>
-    </Modal>
   )
 }
 

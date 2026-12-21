@@ -474,6 +474,8 @@ export function V2IncomingPanel({ onAccepted, showReturns = true }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
+  const toast = useToast()
+  const [acceptingAll, setAcceptingAll] = useState(null)
 
   const incoming = useLoad(async () => {
     const ids = await reader().ptv2.getPendingTransferIds()
@@ -505,6 +507,32 @@ export function V2IncomingPanel({ onAccepted, showReturns = true }) {
       success: 'Transfer accepted.',
       onDone: () => { incoming.reload(); onAccepted?.() },
     })
+  }
+
+  async function acceptAllFrom(items) {
+    const addr = items[0].from.toLowerCase()
+    setAcceptingAll(addr)
+    const id = toast.show({ type: 'pending', text: `Accepting ${items.length} item(s)... Confirm each in MetaMask.`, sticky: true })
+    let done = 0
+    for (const t of items) {
+      try {
+        toast.update(id, { text: `Accepting ${done + 1}/${items.length}... Confirm in MetaMask.`, sticky: true })
+        const tx = await s.write.ptv2.acceptTransfer(t.itemId)
+        await tx.wait()
+        done++
+      } catch (e) {
+        console.error('Accept failed for', t.itemId, e)
+        toast.update(id, { type: 'error', text: `Accepted ${done}/${items.length}. Error: ${errMsg(e)}`, sticky: false })
+        setAcceptingAll(null)
+        incoming.reload()
+        onAccepted?.()
+        return
+      }
+    }
+    toast.update(id, { type: 'success', text: `All ${items.length} item(s) accepted.`, sticky: false })
+    setAcceptingAll(null)
+    incoming.reload()
+    onAccepted?.()
   }
 
   async function acceptReturn(itemId, fromName) {
@@ -540,7 +568,7 @@ export function V2IncomingPanel({ onAccepted, showReturns = true }) {
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={t.palletId} productName={t.productName} />
-            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + t.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptIncoming(t.itemId)}>Accept shipment</Button>
+            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + t.itemId.slice(0, 10)} disabled={!!busy || !!acceptingAll} onClick={() => acceptIncoming(t.itemId)}>Accept shipment</Button>
           </div>
         </div>
       </div>
@@ -579,6 +607,13 @@ export function V2IncomingPanel({ onAccepted, showReturns = true }) {
             {showReturns && allReturns?.length > 0 && allReturns.map(renderReturn)}
             {grouped ? grouped.map(([addr, items]) => (
               <MfGroup key={addr} address={addr} d={d} count={items.length}>
+                {items.length > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+                    <Button size="sm" variant="primary" loading={acceptingAll === addr.toLowerCase()} disabled={!!busy || !!acceptingAll} onClick={() => acceptAllFrom(items)}>
+                      Accept all ({items.length})
+                    </Button>
+                  </div>
+                )}
                 {items.map(renderItem)}
               </MfGroup>
             )) : allTransfers?.map(renderItem)}

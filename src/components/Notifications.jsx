@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { reader } from '../lib/chain'
+import { ethers } from 'ethers'
+import { reader, readProvider } from '../lib/chain'
 import { useDirectory, useLoad } from '../lib/app'
 import { short } from '../lib/format'
 import { Alert, Button, Card, CopyButton, Empty, Loading } from './ui'
@@ -14,12 +15,29 @@ function setSeenBlock(addr, block) {
   try { localStorage.setItem(SEEN_KEY(addr), String(block)) } catch {}
 }
 
+async function queryRecallLogs() {
+  const ptv2 = reader().ptv2
+  const iface = ptv2.interface
+  const topic = iface.getEvent('ItemRecalled').topicHash
+  const provider = readProvider()
+  const logs = await provider.getLogs({
+    address: await ptv2.getAddress(),
+    topics: [topic],
+    fromBlock: 0,
+    toBlock: 'latest',
+  })
+  return logs.map(log => {
+    const parsed = iface.parseLog({ topics: log.topics, data: log.data })
+    return { blockNumber: log.blockNumber, args: parsed.args }
+  })
+}
+
 async function loadRecallEvents(address) {
   const ptv2 = reader().ptv2
   const addr = address.toLowerCase()
   let recalled = []
   try {
-    recalled = await ptv2.queryFilter(ptv2.filters.ItemRecalled(), 0, 'latest')
+    recalled = await queryRecallLogs()
   } catch (e) {
     console.error('Recall event query failed:', e)
     return []
@@ -27,14 +45,13 @@ async function loadRecallEvents(address) {
   const events = []
   for (const ev of recalled) {
     try {
-      const evFrom = ev.args?.[3] || ev.args?.from
-      if (!evFrom) continue
-      if (evFrom.toLowerCase() !== addr) continue
-      const palletId = ev.args[0] || ev.args.palletId
-      const itemId = ev.args[1] || ev.args.itemId
-      const mfAddr = ev.args[2] || ev.args.manufacturer
-      const level = ev.args[4] ?? ev.args.level
-      const reason = ev.args[5] ?? ev.args.reason
+      const evFrom = ev.args.from || ev.args[3]
+      if (!evFrom || evFrom.toLowerCase() !== addr) continue
+      const palletId = ev.args.palletId || ev.args[0]
+      const itemId = ev.args.itemId || ev.args[1]
+      const mfAddr = ev.args.manufacturer || ev.args[2]
+      const level = ev.args.level ?? ev.args[4]
+      const reason = ev.args.reason ?? ev.args[5]
       const p = await ptv2.getPallet(palletId).catch(() => null)
       events.push({
         block: ev.blockNumber, palletId, itemId,
@@ -52,14 +69,13 @@ export function useRecallCount(address) {
   const reload = useCallback(async () => {
     if (!address) return
     try {
-      const ptv2 = reader().ptv2
       const addr = address.toLowerCase()
       const seenBlock = getSeenBlock(address)
-      const recalled = await ptv2.queryFilter(ptv2.filters.ItemRecalled(), 0, 'latest').catch(e => { console.error('Recall count query failed:', e); return [] })
+      const recalled = await queryRecallLogs().catch(e => { console.error('Recall count query failed:', e); return [] })
       let n = 0
       for (const ev of recalled) {
         if (ev.blockNumber <= seenBlock) continue
-        const evFrom = ev.args?.[3] || ev.args?.from
+        const evFrom = ev.args.from || ev.args[3]
         if (evFrom?.toLowerCase() === addr) n++
       }
       setCount(n)

@@ -52,7 +52,7 @@ export async function ensureTree(palletId, ipfsCID, signer) {
 
 export { parseIpfsPointer }
 
-export function V2TransferPanel({ onLoaded }) {
+export function V2TransferPanel({ onLoaded, refreshKey }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -124,7 +124,7 @@ export function V2TransferPanel({ onLoaded }) {
       result.push(p)
     }
     return result
-  }, [s.address])
+  }, [s.address, refreshKey])
 
   async function batchTransferItems(pallet, itemIds, to) {
     const p = await reader().ptv2.getPallet(pallet.palletId)

@@ -10,7 +10,7 @@ import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal, SearchBar } from './ui'
 
-export function V2SellPanel({ onLoaded }) {
+export function V2SellPanel({ onLoaded, refreshKey }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -57,7 +57,7 @@ export function V2SellPanel({ onLoaded }) {
       }
     }))
     return owned
-  }, [s.address])
+  }, [s.address, refreshKey])
 
   async function markSold(palletId, unit) {
     const tree = loadPalletTree(palletId)
@@ -123,7 +123,7 @@ export function V2SellPanel({ onLoaded }) {
   )
 }
 
-export function V2SoldPanel({ onLoaded }) {
+export function V2SoldPanel({ onLoaded, refreshKey }) {
   const s = useSession()
   const d = useDirectory()
 
@@ -148,7 +148,7 @@ export function V2SoldPanel({ onLoaded }) {
       if (soldUnits.length > 0) result.push({ ...p, soldUnits })
     }
     return result
-  }, [s.address])
+  }, [s.address, refreshKey])
 
   const [search, setSearch] = useState('')
   const q = search.toLowerCase().trim()

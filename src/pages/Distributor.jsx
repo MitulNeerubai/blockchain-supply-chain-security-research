@@ -53,6 +53,7 @@ export default function Distributor() {
   const [tab, setTab] = useState('licences')
   const [productFilter, setProductFilter] = useState('pallets')
   const [palletCount, setPalletCount] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
   const facts = {
     loading: standing.loading || partners.loading,
     licensed: !!standing.data?.ok,
@@ -76,8 +77,8 @@ export default function Distributor() {
             { id: 'pallets', label: 'Your pallets', count: palletCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
           ]} />
-          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload() }} />}
+          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} />}
         </div>
       )}
       {tab === 'licences' && (

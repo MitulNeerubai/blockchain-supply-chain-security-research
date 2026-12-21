@@ -53,6 +53,7 @@ export default function Retailer() {
   const [productFilter, setProductFilter] = useState('sell')
   const [sellCount, setSellCount] = useState(null)
   const [soldCount, setSoldCount] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0)
   const facts = {
     loading: standing.loading,
     licensed: !!standing.data?.ok,
@@ -76,9 +77,9 @@ export default function Retailer() {
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
             { id: 'sold', label: 'Sold', count: soldCount },
           ]} />
-          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
-          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} />}
+          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} refreshKey={refreshKey} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} />}
+          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} refreshKey={refreshKey} />}
         </div>
       )}
       {tab === 'licences' && (

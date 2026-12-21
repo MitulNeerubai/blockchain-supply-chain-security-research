@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader } from '../lib/chain'
 import { useDirectory, useSession } from '../lib/app'
+import { short } from '../lib/format'
 import { ensureTree } from './V2Transfer'
 import { Alert, Button, Entity, Loading, Modal } from './ui'
 
@@ -36,7 +37,7 @@ export function V2HistoryModal({ palletId, productName, initialTab, onClose }) {
 
       tab === 'details' ? (
         !details ? <p className="muted">No product details available. Details are stored in the pallet tree on IPFS.</p> : (
-          <DetailsView details={details} />
+          <DetailsView details={details} palletId={palletId} />
         )
       ) : null}
     </Modal>
@@ -125,10 +126,18 @@ async function loadChainFromState(palletId, signer, d) {
   return { nodes, verified, pending, soldCount }
 }
 
-function DetailsView({ details }) {
+function DetailsView({ details, palletId }) {
+  const [copied, setCopied] = useState(false)
+  function copyId() {
+    navigator.clipboard.writeText(palletId).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })
+  }
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="kv">
+        {palletId && <div className="kv-item"><div className="kv-k">Pallet ID</div><div className="kv-v" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ fontFamily: 'monospace', fontSize: 13 }}>{short(palletId)}</span>
+          <button onClick={copyId} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', fontSize: 11, color: 'var(--muted)' }}>{copied ? 'Copied!' : 'Copy full ID'}</button>
+        </div></div>}
         {details.ingredients && <div className="kv-item"><div className="kv-k">Ingredients</div><div className="kv-v">{details.ingredients}</div></div>}
         {details.storageTemp && <div className="kv-item"><div className="kv-k">Storage</div><div className="kv-v">{details.storageTemp}</div></div>}
         {details.expiryDate && <div className="kv-item"><div className="kv-k">Expiry date</div><div className="kv-v">

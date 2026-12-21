@@ -256,7 +256,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   }, [open, p.palletId, caseRefresh])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
-  const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
+  const selectAll = () => { if (availableCases) setSelectedItems(availableCases.filter(c => !(c.soldUnits?.length > 0 && c.soldUnits.length === c.totalUnits)).map(c => c.id)) }
 
   const handleTransfer = () => {
     if (!to || !selectedItems.length) return
@@ -337,14 +337,15 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6, marginBottom: 8 }}>
                     {availableCases.map(c => {
                       const checked = selectedItems.includes(c.id)
+                      const allSold = c.soldUnits?.length > 0 && c.soldUnits.length === c.totalUnits
                       return (
                         <label key={c.id} style={{
                           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
-                          borderRadius: 8, cursor: 'pointer',
+                          borderRadius: 8, cursor: allSold ? 'not-allowed' : 'pointer', opacity: allSold ? 0.6 : 1,
                           border: checked ? '2px solid var(--accent, #3b82f6)' : '1px solid var(--border)',
-                          background: checked ? 'var(--accent-bg, rgba(59,130,246,0.08))' : 'transparent',
+                          background: allSold ? 'rgba(239,68,68,0.04)' : checked ? 'var(--accent-bg, rgba(59,130,246,0.08))' : 'transparent',
                         }}>
-                          <input type="checkbox" checked={checked} onChange={() => toggleItem(c.id)} />
+                          <input type="checkbox" checked={checked} onChange={() => !allSold && toggleItem(c.id)} disabled={allSold} />
                           <div style={{ flex: 1 }}>
                             <div style={{ fontWeight: 600, fontSize: 13 }}>
                               Case {c.idx}

@@ -46,7 +46,7 @@ export default function Manufacturer() {
       {tab === 'products' && (
         <div className="stack">
           <V2PalletForm onCommitted={() => { setPalletCount(c => c + 1); refresh() }} />
-          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={refresh} />
+          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={() => { refresh(); pendingReturns.reload() }} />
         </div>
       )}
 

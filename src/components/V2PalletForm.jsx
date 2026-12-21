@@ -385,7 +385,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         })}
       </div>
       {filter === 'returns' ? (
-        <V2RecallPanel />
+        <V2RecallPanel onAccepted={() => { pallets.reload(); onRefresh?.() }} />
       ) : pallets.loading ? (
         <Loading />
       ) : pallets.error ? (

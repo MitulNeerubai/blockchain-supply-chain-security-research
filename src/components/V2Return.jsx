@@ -283,7 +283,7 @@ export function V2ReturnPanel() {
   )
 }
 
-export function V2RecallPanel() {
+export function V2RecallPanel({ onAccepted }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -319,7 +319,7 @@ export function V2RecallPanel() {
                   <VerifyChainButton palletId={req.palletId} productName={req.productName} />
                   <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
                     run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
-                      success: `Return accepted from ${d.name(req.from)}.`, onDone: incoming.reload,
+                      success: `Return accepted from ${d.name(req.from)}.`, onDone: () => { incoming.reload(); onAccepted?.() },
                     })
                   }}>Accept return</Button>
                 </div>

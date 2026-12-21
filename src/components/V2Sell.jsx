@@ -10,7 +10,7 @@ import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
 
-export function V2SellPanel({ onLoaded }) {
+export function V2SellPanel({ onLoaded, search }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -25,7 +25,8 @@ export function V2SellPanel({ onLoaded }) {
     const owned = []
     await Promise.all(normed.map(async p => {
       const pendingRet = await reader().ptv2.getPendingReturn(p.palletId).catch(() => null)
-      if (pendingRet && pendingRet.from !== ethers.ZeroAddress) return
+      p.hasPendingReturn = pendingRet && pendingRet.from !== ethers.ZeroAddress
+      p.returnTo = p.hasPendingReturn ? pendingRet.to : null
 
       const owner = await reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash)
       if (owner.toLowerCase() === s.address.toLowerCase()) {
@@ -67,7 +68,9 @@ export function V2SellPanel({ onLoaded }) {
     ), { success: 'Unit marked as sold.' })
   }
 
-  const grouped = pallets.data ? groupByMf(pallets.data) : null
+  const q = (search || '').toLowerCase().trim()
+  const filtered = pallets.data ? (q ? pallets.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : pallets.data) : null
+  const grouped = filtered ? groupByMf(filtered) : null
 
   useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
 
@@ -79,17 +82,22 @@ export function V2SellPanel({ onLoaded }) {
           <div>
             <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
             <div className="muted small">{p.totalUnits - (p.soldCount || 0)} available / {p.soldCount || 0} sold / {p.totalUnits} total units - by {d.name(p.manufacturer)}</div>
-            {p.expiryDate && (
-              <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
-                {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
-              </span>
-            )}
+            <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+              {p.hasPendingReturn && (
+                <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>Return pending{p.returnTo ? ` to ${d.name(p.returnTo)}` : ''}</span>
+              )}
+              {p.expiryDate && (
+                <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
+                  {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
+                </span>
+              )}
+            </div>
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
             <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-            {p.ownsPallet && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
-            <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
+            {!p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+            {!p.hasPendingReturn && <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>}
           </div>
         </div>
       </div>
@@ -101,19 +109,19 @@ export function V2SellPanel({ onLoaded }) {
       <Card title="Sell products" subtitle="Mark individual units as sold to customers. Duplicate sales are flagged on-chain."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
-          : !pallets.data?.length ? <Empty icon="🏪" title="No unsold units">All units have been sold, or no pallet data is available.</Empty>
+          : !filtered?.length ? <Empty icon="🏪" title={q ? 'No matching products' : 'No unsold units'}>{q ? 'Try a different search term.' : 'All units have been sold, or no pallet data is available.'}</Empty>
           : grouped?.length ? grouped.map(([addr, items]) => (
             <MfGroup key={addr} address={addr} d={d}>
               {items.map(renderPallet)}
             </MfGroup>
-          )) : pallets.data.map(renderPallet)}
+          )) : filtered.map(renderPallet)}
       </Card>
       {sellModal && <SellModal pallet={sellModal} onSell={markSold} busy={busy} onClose={() => setSellModal(null)} onDone={pallets.reload} />}
     </div>
   )
 }
 
-export function V2SoldPanel({ onLoaded }) {
+export function V2SoldPanel({ onLoaded, search }) {
   const s = useSession()
   const d = useDirectory()
 
@@ -140,7 +148,9 @@ export function V2SoldPanel({ onLoaded }) {
     return result
   }, [s.address])
 
-  const grouped = sold.data ? groupByMf(sold.data) : null
+  const q = (search || '').toLowerCase().trim()
+  const filtered = sold.data ? (q ? sold.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : sold.data) : null
+  const grouped = filtered ? groupByMf(filtered) : null
 
   useEffect(() => { if (sold.data) onLoaded?.(sold.data.reduce((n, p) => n + p.soldUnits.length, 0)) }, [sold.data])
 
@@ -174,12 +184,12 @@ export function V2SoldPanel({ onLoaded }) {
       <Card title="Sold items" subtitle="Units that have been marked as sold on-chain."
         actions={<Button variant="ghost" size="sm" onClick={sold.reload}>Refresh</Button>}>
         {sold.loading ? <Loading /> : sold.error ? <Alert type="error">{sold.error}</Alert>
-          : !sold.data?.length ? <Empty icon="✅" title="No sold items yet">Sold units will appear here after you mark them.</Empty>
+          : !filtered?.length ? <Empty icon="✅" title={q ? 'No matching sold items' : 'No sold items yet'}>{q ? 'Try a different search term.' : 'Sold units will appear here after you mark them.'}</Empty>
           : grouped?.length ? grouped.map(([addr, items]) => (
             <MfGroup key={addr} address={addr} d={d}>
               {items.map(renderSoldPallet)}
             </MfGroup>
-          )) : sold.data.map(renderSoldPallet)}
+          )) : filtered.map(renderSoldPallet)}
       </Card>
     </div>
   )

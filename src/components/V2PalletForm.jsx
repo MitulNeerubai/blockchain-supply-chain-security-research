@@ -263,7 +263,7 @@ function hidePallet(id) {
   if (!list.includes(id)) { list.push(id); localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)) }
 }
 
-export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, onRefresh }) {
+export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, onRefresh, search }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -295,7 +295,9 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     return result
   }, [address, refreshKey])
 
+  const q = (search || '').toLowerCase().trim()
   const visible = pallets.data?.filter(p => !hidden.includes(p.palletId))
+  const searched = visible ? (q ? visible.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : visible) : null
   const deletedCount = pallets.data ? pallets.data.filter(p => hidden.includes(p.palletId)).length : 0
   useEffect(() => { if (visible) onLoaded?.(visible.length) }, [visible])
 
@@ -311,10 +313,10 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
   }
 
   const counts = { all: 0, stock: 0, transit: 0, delivered: 0 }
-  if (visible) {
-    for (const p of visible) { counts.all++; counts[getCategory(p)]++ }
+  if (searched) {
+    for (const p of searched) { counts.all++; counts[getCategory(p)]++ }
   }
-  const filtered = filter === 'all' ? visible : visible?.filter(p => getCategory(p) === filter)
+  const filtered = filter === 'all' ? searched : searched?.filter(p => getCategory(p) === filter)
 
   function confirmDelete() {
     if (!deleteTarget) return

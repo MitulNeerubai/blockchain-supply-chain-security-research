@@ -93,6 +93,25 @@ export function Field({ label, hint, error, ok, children }) {
   )
 }
 
+export function SearchBar({ value, onChange, placeholder = 'Search...' }) {
+  return (
+    <div style={{ position: 'relative', marginBottom: 12 }}>
+      <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 14, color: 'var(--muted)', pointerEvents: 'none' }}>&#x1F50D;</span>
+      <input
+        className="input"
+        style={{ paddingLeft: 32, width: '100%' }}
+        type="text"
+        placeholder={placeholder}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+      />
+      {value && (
+        <button onClick={() => onChange('')} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--muted)', padding: '2px 4px' }}>&times;</button>
+      )}
+    </div>
+  )
+}
+
 export function Tabs({ tabs, value, onChange }) {
   return (
     <div className="tabs" role="tablist">

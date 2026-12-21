@@ -198,7 +198,7 @@ function RequestsInbox({ onApproved }) {
  * Issue / revoke licences to the next role down the chain.
  * LG → Manufacturers, Manufacturer → Distributors, Distributor → Retailers.
  */
-export function LicencePanel({ standing, onChange }) {
+export function LicencePanel({ standing, onChange, search }) {
   const s = useSession()
   const d = useDirectory()
   const net = useNetwork()
@@ -241,7 +241,7 @@ export function LicencePanel({ standing, onChange }) {
 
   const rows = issued.data || []
   const activeCount = rows.filter(r => r.status === 'active').length
-  const [licSearch, setLicSearch] = useState('')
+  const licSearch = search || ''
   const [extendId, setExtendId] = useState(null)
   const [extendDays, setExtendDays] = useState('365')
 
@@ -315,7 +315,6 @@ export function LicencePanel({ standing, onChange }) {
           : !rows.length ? <Empty icon="🪪" title="No licences issued yet">Licences you issue will appear here.</Empty>
           : (
             <>
-            {rows.length > 0 && <div style={{ padding: '0 16px 8px' }}><input className="input" placeholder="Search by company name..." value={licSearch} onChange={e => setLicSearch(e.target.value)} /></div>}
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Company</th><th>Licence</th><th>Issued</th><th>Expires</th><th>Status</th><th /></tr></thead>

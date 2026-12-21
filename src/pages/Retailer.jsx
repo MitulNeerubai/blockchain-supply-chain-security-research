@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { Tabs } from '../components/ui'
+import { SearchBar, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicenceStrip, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
 import DashFrame from '../components/DashFrame'
 import { V2SellPanel, V2SoldPanel } from '../components/V2Sell'
 import { V2IncomingPanel } from '../components/V2Transfer'
-import { V2ReturnPanel, usePendingReturnCount } from '../components/V2Return'
 
 function usePendingIncomingCount(address) {
   return useLoad(async () => {
@@ -50,12 +49,11 @@ export default function Retailer() {
   const standing = useStanding()
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
-  const pendingReturns = usePendingReturnCount(s.address)
-  const returnBadge = (pendingReturns.data?.incoming || 0) + (pendingReturns.data?.outgoing || 0)
   const [tab, setTab] = useState('licences')
   const [productFilter, setProductFilter] = useState('sell')
   const [sellCount, setSellCount] = useState(null)
   const [soldCount, setSoldCount] = useState(null)
+  const [search, setSearch] = useState('')
 
   const facts = {
     loading: standing.loading,
@@ -75,16 +73,15 @@ export default function Retailer() {
 
       {tab === 'products' && (
         <div className="stack">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
             { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
             { id: 'sold', label: 'Sold', count: soldCount },
-            { id: 'returns', label: 'Returns', count: returnBadge, alert: true },
           ]} />
-          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
-          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} />}
-          {productFilter === 'returns' && <V2ReturnPanel />}
+          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} search={search} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} search={search} />}
+          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} search={search} />}
         </div>
       )}
       {tab === 'licences' && (

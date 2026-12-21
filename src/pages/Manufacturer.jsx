@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { loadRequestsFor } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { Stat, Tabs } from '../components/ui'
+import { SearchBar, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -20,6 +20,7 @@ export default function Manufacturer() {
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey(k => k + 1)
+  const [search, setSearch] = useState('')
 
   const facts = {
     loading: standing.loading || partners.loading,
@@ -47,7 +48,8 @@ export default function Manufacturer() {
       {tab === 'products' && (
         <div className="stack">
           <V2PalletForm onCommitted={() => { setPalletCount(c => c + 1); refresh() }} />
-          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={refresh} />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
+          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={refresh} search={search} />
         </div>
       )}
 
@@ -55,7 +57,8 @@ export default function Manufacturer() {
         <div className="stack">
           <LicenceBanner standing={standing} />
           <LicenceApply />
-          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />
+          <SearchBar value={search} onChange={setSearch} placeholder="Search licences..." />
+          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} search={search} />
         </div>
       )}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}

@@ -52,7 +52,7 @@ export async function ensureTree(palletId, ipfsCID, signer) {
 
 export { parseIpfsPointer }
 
-export function V2TransferPanel({ onLoaded }) {
+export function V2TransferPanel({ onLoaded, search }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -91,8 +91,9 @@ export function V2TransferPanel({ onLoaded }) {
         reader().ptv2.getItemStatus(p.palletId, p.palletId, ethers.ZeroHash),
         reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
       ])
-      if (pendingReturn.from !== ethers.ZeroAddress) continue
 
+      p.hasPendingReturn = pendingReturn.from !== ethers.ZeroAddress
+      p.returnTo = pendingReturn.to !== ethers.ZeroAddress ? pendingReturn.to : null
       p.status = Number(status.status)
       p.holder = status.holder
       p.pendingTo = status.pendingTo
@@ -151,7 +152,9 @@ export function V2TransferPanel({ onLoaded }) {
     })
   }
 
-  const grouped = pallets.data ? groupByMf(pallets.data) : null
+  const q = (search || '').toLowerCase().trim()
+  const filtered = pallets.data ? (q ? pallets.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : pallets.data) : null
+  const grouped = filtered ? groupByMf(filtered) : null
 
   useEffect(() => { if (pallets.data) onLoaded?.(pallets.data.length) }, [pallets.data])
 
@@ -160,12 +163,12 @@ export function V2TransferPanel({ onLoaded }) {
       <Card title="Your pallets" subtitle="Pallets you received from manufacturers. Open a pallet to select cases and send them to a retailer."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
-          : !pallets.data?.length ? <Empty icon="📦" title="No pallets yet">Pallets you receive from manufacturers will appear here after you accept them.</Empty>
+          : !filtered?.length ? <Empty icon="📦" title={q ? 'No matching pallets' : 'No pallets yet'}>{q ? 'Try a different search term.' : 'Pallets you receive from manufacturers will appear here after you accept them.'}</Empty>
           : grouped ? grouped.map(([mfAddr, items]) => (
             <MfGroup key={mfAddr} address={mfAddr} d={d} count={items.length}>
               {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
             </MfGroup>
-          )) : pallets.data.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
+          )) : filtered.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
       </Card>
     </div>
   )
@@ -207,7 +210,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
   const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
   const notInTransit = p.status !== 1
   const allShipped = p.shippedCases > 0 && p.shippedCases >= p.numCases
-  const canOpen = notInTransit && !allShipped && p.numCases > 0
+  const canOpen = notInTransit && !allShipped && p.numCases > 0 && !p.hasPendingReturn
 
   useEffect(() => {
     if (!open) return
@@ -249,7 +252,11 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
           <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
           <div className="muted small">ID: {short(p.palletId)}</div>
           <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-            <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} inTransitCases={p.inTransitCases || 0} deliveredCases={p.deliveredCases || 0} />
+            {p.hasPendingReturn ? (
+              <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>Return pending{p.returnTo ? ` to ${d.name(p.returnTo)}` : ''}</span>
+            ) : (
+              <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} inTransitCases={p.inTransitCases || 0} deliveredCases={p.deliveredCases || 0} />
+            )}
             {p.expiryDate && (
               <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
                 {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
@@ -260,7 +267,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-          {!isMine && p.status !== 1 && !allShipped && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+          {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
           {canOpen && (
             <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]) }}>
               {open ? 'Close' : 'Open pallet'}
@@ -387,7 +394,7 @@ function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases,
   ))
 }
 
-export function V2IncomingPanel({ onAccepted }) {
+export function V2IncomingPanel({ onAccepted, search }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -400,7 +407,19 @@ export function V2IncomingPanel({ onAccepted }) {
       if (pt.to.toLowerCase() !== s.address.toLowerCase()) return null
       let pallet
       try { pallet = normPallet(await reader().ptv2.getPallet(pt.palletId)) } catch { return null }
-      return { itemId: id, from: pt.from, manufacturer: pallet.manufacturer, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber }
+      return { itemId: id, from: pt.from, manufacturer: pallet.manufacturer, palletId: pt.palletId, level: Number(pt.level), productName: pallet.productName, batchNumber: pallet.batchNumber, kind: 'transfer' }
+    }))
+    return checks.filter(Boolean)
+  }, [s.address])
+
+  const incomingReturns = useLoad(async () => {
+    const pendingIds = await reader().ptv2.getPendingReturnIds()
+    if (!pendingIds.length) return []
+    const checks = await Promise.all(pendingIds.map(async itemId => {
+      const req = await reader().ptv2.getPendingReturn(itemId)
+      if (req.to.toLowerCase() !== s.address.toLowerCase()) return null
+      const p = await reader().ptv2.getPallet(req.palletId)
+      return { itemId, from: req.from, to: req.to, palletId: req.palletId, level: Number(req.level), reason: req.reason, requestedAt: Number(req.requestedAt), productName: p.productName, batchNumber: p.batchNumber || '', kind: 'return' }
     }))
     return checks.filter(Boolean)
   }, [s.address])
@@ -412,7 +431,20 @@ export function V2IncomingPanel({ onAccepted }) {
     })
   }
 
-  const grouped = incoming.data ? groupByFrom(incoming.data) : null
+  async function acceptReturn(itemId, fromName) {
+    await run('v2accept:' + itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(itemId), {
+      success: `Return accepted from ${fromName}.`,
+      onDone: () => { incomingReturns.reload() },
+    })
+  }
+
+  const q = (search || '').toLowerCase().trim()
+  const allTransfers = incoming.data ? (q ? incoming.data.filter(t => t.productName.toLowerCase().includes(q) || t.batchNumber.toLowerCase().includes(q) || t.itemId.toLowerCase().includes(q)) : incoming.data) : null
+  const allReturns = incomingReturns.data ? (q ? incomingReturns.data.filter(r => r.productName.toLowerCase().includes(q) || (r.batchNumber || '').toLowerCase().includes(q) || r.itemId.toLowerCase().includes(q)) : incomingReturns.data) : null
+  const grouped = allTransfers ? groupByFrom(allTransfers) : null
+  const isLoading = incoming.loading || incomingReturns.loading
+  const hasError = incoming.error || incomingReturns.error
+  const isEmpty = !allTransfers?.length && !allReturns?.length
 
   function renderItem(t) {
     const levelName = ['Pallet', 'Case', 'Box', 'Unit'][t.level] || 'Item'
@@ -438,17 +470,41 @@ export function V2IncomingPanel({ onAccepted }) {
     )
   }
 
+  function renderReturn(req) {
+    const levelName = ['Pallet', 'Case', 'Box', 'Unit'][req.level] || 'Item'
+    return (
+      <div key={req.itemId} className="card" style={{ padding: 12, marginBottom: 8, borderLeft: '3px solid var(--warning, #f59e0b)' }}>
+        <div className="row-between">
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <b>{req.productName}</b>
+              <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: '#ef4444' }}>Return request</span>
+            </div>
+            <div className="muted small" style={{ marginTop: 2 }}>From {d.name(req.from)} - {levelName} - Reason: {req.reason}</div>
+            <div className="muted small">ID: {short(req.itemId)}</div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <Button size="sm" variant="primary" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptReturn(req.itemId, d.name(req.from))}>Accept return</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="stack">
-      <Card title="Incoming shipments" subtitle="One box per sender. Includes products sent to you. Accept to take custody."
-        actions={<Button variant="ghost" size="sm" onClick={() => incoming.reload()}>Refresh</Button>}>
-        {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
-          : !incoming.data?.length ? <Empty icon="📥" title="No pending shipments">When someone sends you a shipment, it will appear here for you to accept.</Empty>
-          : grouped ? grouped.map(([addr, items]) => (
-            <MfGroup key={addr} address={addr} d={d} count={items.length}>
-              {items.map(renderItem)}
-            </MfGroup>
-          )) : incoming.data.map(renderItem)}
+      <Card title="Incoming" subtitle="Shipments and return requests sent to you. Accept to take custody."
+        actions={<Button variant="ghost" size="sm" onClick={() => { incoming.reload(); incomingReturns.reload() }}>Refresh</Button>}>
+        {isLoading ? <Loading /> : hasError ? <Alert type="error">{incoming.error || incomingReturns.error}</Alert>
+          : isEmpty ? <Empty icon="📥" title={q ? 'No matching items' : 'No pending items'}>{q ? 'Try a different search term.' : 'When someone sends you a shipment or return request, it will appear here.'}</Empty>
+          : <>
+            {allReturns?.length > 0 && allReturns.map(renderReturn)}
+            {grouped ? grouped.map(([addr, items]) => (
+              <MfGroup key={addr} address={addr} d={d} count={items.length}>
+                {items.map(renderItem)}
+              </MfGroup>
+            )) : allTransfers?.map(renderItem)}
+          </>}
       </Card>
     </div>
   )

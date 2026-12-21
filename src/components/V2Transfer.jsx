@@ -260,7 +260,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-          {!isMine && p.status !== 1 && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+          {!isMine && p.status !== 1 && !allShipped && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
           {canOpen && (
             <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]) }}>
               {open ? 'Close' : 'Open pallet'}

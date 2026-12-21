@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { loadRequestsFor } from '../lib/chain'
+import { useState, useEffect } from 'react'
+import { loadRequestsFor, reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { Stat, Tabs } from '../components/ui'
+import { Button, Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -20,6 +20,29 @@ export default function Manufacturer() {
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey(k => k + 1)
+  const [polledReturns, setPolledReturns] = useState(null)
+  const hasNewReturns = polledReturns !== null && polledReturns > returnBadge
+
+  useEffect(() => { setPolledReturns(null) }, [returnBadge])
+  useEffect(() => {
+    const addr = s.address.toLowerCase()
+    const poll = async () => {
+      try {
+        const rIds = await reader().ptv2.getPendingReturnIds()
+        if (!rIds.length) { setPolledReturns(0); return }
+        const checks = await Promise.all(rIds.map(async id => {
+          const r = await reader().ptv2.getPendingReturn(id)
+          return r.to.toLowerCase() === addr
+        }))
+        setPolledReturns(checks.filter(Boolean).length)
+      } catch {}
+    }
+    const iv = setInterval(poll, 30000)
+    return () => clearInterval(iv)
+  }, [s.address])
+
+  function refreshAll() { pendingReturns.reload(); refresh(); setPolledReturns(null) }
+
   const facts = {
     loading: standing.loading || partners.loading,
     licensed: !!standing.data?.ok,
@@ -45,6 +68,12 @@ export default function Manufacturer() {
 
       {tab === 'products' && (
         <div className="stack">
+          {hasNewReturns && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 8, background: 'rgba(59,130,246,0.08)', border: '1px solid #3b82f6' }}>
+              <span style={{ fontSize: 14, fontWeight: 500 }}>New return requests available</span>
+              <Button size="sm" onClick={refreshAll}>Refresh now</Button>
+            </div>
+          )}
           <V2PalletForm onCommitted={() => { setPalletCount(c => c + 1); refresh() }} />
           <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={() => { refresh(); pendingReturns.reload() }} />
         </div>

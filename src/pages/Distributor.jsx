@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { loadRequestsFor, reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { Tabs } from '../components/ui'
+import { Button, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -64,9 +64,33 @@ export default function Distributor() {
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
   const [tab, setTab] = useState('products')
-  const [productFilter, setProductFilter] = useState('pallets')
+  const [productFilter, setProductFilter] = useState('incoming')
   const [palletCount, setPalletCount] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [polledCount, setPolledCount] = useState(null)
+  const hasNewItems = polledCount !== null && polledCount > inCount
+
+  useEffect(() => { setPolledCount(null) }, [inCount])
+  useEffect(() => {
+    const addr = s.address.toLowerCase()
+    const poll = async () => {
+      try {
+        const [tIds, rIds] = await Promise.all([
+          reader().ptv2.getPendingTransferIds(),
+          reader().ptv2.getPendingReturnIds(),
+        ])
+        let n = 0
+        if (tIds.length) { const c = await Promise.all(tIds.map(async id => { const t = await reader().ptv2.getPendingTransfer(id); return t.to.toLowerCase() === addr })); n += c.filter(Boolean).length }
+        if (rIds.length) { const c = await Promise.all(rIds.map(async id => { const r = await reader().ptv2.getPendingReturn(id); return r.to.toLowerCase() === addr })); n += c.filter(Boolean).length }
+        setPolledCount(n)
+      } catch {}
+    }
+    const iv = setInterval(poll, 30000)
+    return () => clearInterval(iv)
+  }, [s.address])
+
+  function refreshAll() { pendingIncoming.reload(); setRefreshKey(k => k + 1); setPolledCount(null) }
+
   const facts = {
     loading: standing.loading || partners.loading,
     licensed: !!standing.data?.ok,
@@ -86,6 +110,12 @@ export default function Distributor() {
 
       {tab === 'products' && (
         <div className="stack">
+          {hasNewItems && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderRadius: 8, background: 'rgba(59,130,246,0.08)', border: '1px solid #3b82f6' }}>
+              <span style={{ fontSize: 14, fontWeight: 500 }}>New incoming items available</span>
+              <Button size="sm" onClick={refreshAll}>Refresh now</Button>
+            </div>
+          )}
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
             { id: 'pallets', label: 'Your pallets', count: palletCount },

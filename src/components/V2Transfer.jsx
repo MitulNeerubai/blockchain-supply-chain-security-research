@@ -107,12 +107,14 @@ export function V2TransferPanel({ onLoaded }) {
             Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id))),
             Promise.all(cases.map(c => reader().ptv2.getPendingTransfer(c.id))),
           ])
-          let shipped = 0
+          let inTransit = 0, delivered = 0
           owners.forEach((co, i) => {
-            if (co !== ethers.ZeroAddress && co.toLowerCase() !== s.address.toLowerCase()) shipped++
-            else if (pendings[i].from.toLowerCase() === s.address.toLowerCase()) shipped++
+            if (pendings[i].from.toLowerCase() === s.address.toLowerCase()) inTransit++
+            else if (co !== ethers.ZeroAddress && co.toLowerCase() !== s.address.toLowerCase()) delivered++
           })
-          p.shippedCases = shipped
+          p.inTransitCases = inTransit
+          p.deliveredCases = delivered
+          p.shippedCases = inTransit + delivered
         }
       }
 
@@ -247,7 +249,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
           <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
           <div className="muted small">ID: {short(p.palletId)}</div>
           <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-            <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} />
+            <StatusBadge status={p.status} holder={p.holder} pendingTo={p.pendingTo} me={s.address} d={d} shippedCases={p.shippedCases} numCases={p.numCases} inTransitCases={p.inTransitCases || 0} deliveredCases={p.deliveredCases || 0} />
             {p.expiryDate && (
               <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : '#10b981' }}>
                 {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}`}
@@ -339,43 +341,50 @@ export function groupByFrom(items) {
   return [...m.entries()]
 }
 
-function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases }) {
+function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases, inTransitCases, deliveredCases }) {
   const isMe = holder?.toLowerCase() === me?.toLowerCase()
   const pendingIsMe = pendingTo?.toLowerCase() === me?.toLowerCase()
 
-  let label, color
+  const badges = []
+
   if (status === 1 && pendingTo !== ethers.ZeroAddress) {
-    label = pendingIsMe ? 'Incoming - accept to receive' : `Shipped to ${d.name(pendingTo)}`
-    color = '#f59e0b'
+    badges.push({ label: pendingIsMe ? 'Incoming - accept to receive' : `Shipped to ${d.name(pendingTo)}`, color: '#f59e0b' })
   } else if (status === 2 || status === 0) {
     if (isMe) {
-      if (shippedCases > 0 && numCases > 0) {
-        label = `With you (${shippedCases}/${numCases} cases shipped)`
-        color = '#10b981'
+      const allShipped = shippedCases > 0 && shippedCases >= numCases
+      if (allShipped) {
+        if (inTransitCases > 0 && deliveredCases > 0) {
+          badges.push({ label: `${deliveredCases} case(s) delivered`, color: '#3b82f6' })
+          badges.push({ label: `${inTransitCases} in transit`, color: '#f59e0b' })
+        } else if (inTransitCases > 0) {
+          badges.push({ label: `All cases in transit`, color: '#f59e0b' })
+        } else {
+          badges.push({ label: `All cases shipped`, color: '#3b82f6' })
+        }
+      } else if (shippedCases > 0 && numCases > 0) {
+        badges.push({ label: 'With you', color: '#10b981' })
+        if (deliveredCases > 0) badges.push({ label: `${deliveredCases} delivered`, color: '#3b82f6' })
+        if (inTransitCases > 0) badges.push({ label: `${inTransitCases} in transit`, color: '#f59e0b' })
       } else {
-        label = 'With you'
-        color = '#10b981'
+        badges.push({ label: 'With you', color: '#10b981' })
       }
     } else {
-      label = `At ${d.name(holder)}`
-      color = '#6b7280'
+      badges.push({ label: `At ${d.name(holder)}`, color: '#6b7280' })
     }
   } else if (status === 3) {
-    label = 'Sold'
-    color = '#3b82f6'
+    badges.push({ label: 'Sold', color: '#3b82f6' })
   } else {
-    label = 'Unknown'
-    color = '#6b7280'
+    badges.push({ label: 'Unknown', color: '#6b7280' })
   }
 
-  return (
-    <span style={{
+  return badges.map((b, i) => (
+    <span key={i} style={{
       display: 'inline-block', padding: '2px 8px', borderRadius: 12,
-      fontSize: 11, fontWeight: 600, color: '#fff', background: color,
+      fontSize: 11, fontWeight: 600, color: '#fff', background: b.color,
     }}>
-      {label}
+      {b.label}
     </span>
-  )
+  ))
 }
 
 export function V2IncomingPanel({ onAccepted }) {

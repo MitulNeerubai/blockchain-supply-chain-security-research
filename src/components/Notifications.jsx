@@ -15,21 +15,28 @@ function setSeenBlock(addr, block) {
   try { localStorage.setItem(SEEN_KEY(addr), String(block)) } catch {}
 }
 
+const CHUNK = 4000
+
 async function queryRecallLogs() {
   const ptv2 = reader().ptv2
   const iface = ptv2.interface
   const topic = iface.getEvent('ItemRecalled').topicHash
   const provider = readProvider()
-  const logs = await provider.getLogs({
-    address: await ptv2.getAddress(),
-    topics: [topic],
-    fromBlock: 0,
-    toBlock: 'latest',
-  })
-  return logs.map(log => {
-    const parsed = iface.parseLog({ topics: log.topics, data: log.data })
-    return { blockNumber: log.blockNumber, args: parsed.args }
-  })
+  const addr = await ptv2.getAddress()
+  const latest = await provider.getBlockNumber()
+  const all = []
+  for (let to = latest; to >= 0; to -= CHUNK) {
+    const from = Math.max(0, to - CHUNK + 1)
+    try {
+      const logs = await provider.getLogs({ address: addr, topics: [topic], fromBlock: from, toBlock: to })
+      for (const log of logs) {
+        const parsed = iface.parseLog({ topics: log.topics, data: log.data })
+        all.push({ blockNumber: log.blockNumber, args: parsed.args })
+      }
+    } catch { break }
+    if (from === 0) break
+  }
+  return all
 }
 
 async function loadRecallEvents(address) {

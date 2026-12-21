@@ -10,7 +10,7 @@ import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton, RecallButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, SearchBar, useToast } from './ui'
+import { Alert, Button, Card, CopyButton, Empty, Loading, SearchBar, useToast } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
   if (!ipfsCID) return null
@@ -203,14 +203,11 @@ export function MfGroup({ address, d, children, count }) {
 }
 
 function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
-  const { run: runRecall, busy: recallBusy } = useTx()
   const [open, setOpen] = useState(false)
-  const [recallMode, setRecallMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState([])
   const [availableCases, setAvailableCases] = useState(null)
   const [deliveredCases, setDeliveredCases] = useState(null)
   const [caseRefresh, setCaseRefresh] = useState(0)
-  const [viewShipped, setViewShipped] = useState(false)
   const [recallAllReason, setRecallAllReason] = useState('')
   const [recallingAll, setRecallingAll] = useState(false)
   const [to, setTo] = useState('')
@@ -218,12 +215,10 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
   const isMine = p.manufacturer.toLowerCase() === s.address.toLowerCase()
   const notInTransit = p.status !== 1
-  const allShipped = p.shippedCases > 0 && p.shippedCases >= p.numCases
-  const canOpen = notInTransit && !allShipped && p.numCases > 0 && !p.hasPendingReturn
-  const hasShippedCases = (p.shippedCases || 0) > 0
+  const canOpen = notInTransit && p.numCases > 0 && !p.hasPendingReturn
 
   useEffect(() => {
-    if (!open && !recallMode && !viewShipped) return
+    if (!open) return
     const tree = loadPalletTree(p.palletId)
     const cases = tree?.cases || []
     if (!cases.length) { setAvailableCases([]); setDeliveredCases([]); return }
@@ -244,7 +239,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
       setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
       setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
     })()
-  }, [open, recallMode, viewShipped, p.palletId, caseRefresh])
+  }, [open, p.palletId, caseRefresh])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
@@ -285,7 +280,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
         <div>
           <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
           <div className="muted small">{p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units - by {d.name(p.manufacturer)}</div>
-          <div className="muted small">ID: {short(p.palletId)}</div>
+          <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(p.palletId)} <CopyButton text={p.palletId} label="Copy pallet ID" /></div>
           <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
             {p.hasPendingReturn ? (
               <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>Return pending{p.returnTo ? ` to ${d.name(p.returnTo)}` : ''}</span>
@@ -303,135 +298,103 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} onDone={onReload} />}
-          {p.isMyPallet && hasShippedCases && !p.hasPendingReturn && (
-            <>
-              <Button size="sm" variant={viewShipped ? 'ghost' : 'secondary'} onClick={() => { setViewShipped(!viewShipped); setRecallMode(false); setOpen(false) }}>
-                {viewShipped ? 'Close' : `Shipped (${p.shippedCases})`}
-              </Button>
-              <Button size="sm" variant={recallMode ? 'ghost' : 'danger'} onClick={() => { setRecallMode(!recallMode); setOpen(false); setViewShipped(false) }}>
-                {recallMode ? 'Close' : 'Recall cases'}
-              </Button>
-            </>
-          )}
           {canOpen && (
-            <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]); setRecallMode(false) }}>
+            <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]) }}>
               {open ? 'Close' : 'Open pallet'}
             </Button>
           )}
         </div>
       </div>
 
-      {/* Expanded: case selection inline */}
+      {/* Expanded: unified pallet view with available + shipped cases */}
       {open && (
         <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Select cases to send to retailer</div>
-
-          {availableCases === null ? <Loading /> : !availableCases.length ? (
-            <p className="muted small">All cases have been shipped or are pending transfer.</p>
-          ) : (
+          {availableCases === null ? <Loading /> : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span className="muted small">{availableCases.length} case(s) available</span>
-                {availableCases.length > 1 && <Button size="sm" variant="ghost" onClick={selectAll}>Select all</Button>}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6, marginBottom: 12 }}>
-                {availableCases.map((c, i) => {
-                  const checked = selectedItems.includes(c.id)
-                  return (
-                    <label key={c.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
-                      borderRadius: 8, cursor: 'pointer',
-                      border: checked ? '2px solid var(--accent, #3b82f6)' : '1px solid var(--border)',
-                      background: checked ? 'var(--accent-bg, rgba(59,130,246,0.08))' : 'transparent',
-                    }}>
-                      <input type="checkbox" checked={checked} onChange={() => toggleItem(c.id)} />
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>Case {i + 1}</div>
-                        <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
-                      </div>
-                    </label>
-                  )
-                })}
-              </div>
-
-              {selectedItems.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
-                  <select className="select" style={{ flex: 1 }} value={to} onChange={e => setTo(e.target.value)}>
-                    <option value="">Select retailer...</option>
-                    {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
-                  </select>
-                  <Button size="sm" variant="primary" disabled={!to || !!busy} loading={busy === 'v2batch:' + p.palletId.slice(0, 10)} onClick={handleTransfer}>
-                    Send {selectedItems.length} case(s)
-                  </Button>
+              {/* Available cases to ship */}
+              {availableCases.length > 0 && (
+                <div style={{ marginBottom: deliveredCases?.length ? 16 : 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>Ready to ship ({availableCases.length})</span>
+                    {availableCases.length > 1 && <Button size="sm" variant="ghost" onClick={selectAll}>Select all</Button>}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6, marginBottom: 8 }}>
+                    {availableCases.map(c => {
+                      const checked = selectedItems.includes(c.id)
+                      return (
+                        <label key={c.id} style={{
+                          display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
+                          borderRadius: 8, cursor: 'pointer',
+                          border: checked ? '2px solid var(--accent, #3b82f6)' : '1px solid var(--border)',
+                          background: checked ? 'var(--accent-bg, rgba(59,130,246,0.08))' : 'transparent',
+                        }}>
+                          <input type="checkbox" checked={checked} onChange={() => toggleItem(c.id)} />
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                            <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(c.id)} <CopyButton text={c.id} label="Copy case ID" /></div>
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {selectedItems.length > 0 && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                      <select className="select" style={{ flex: 1 }} value={to} onChange={e => setTo(e.target.value)}>
+                        <option value="">Select retailer...</option>
+                        {partners.map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
+                      </select>
+                      <Button size="sm" variant="primary" disabled={!to || !!busy} loading={busy === 'v2batch:' + p.palletId.slice(0, 10)} onClick={handleTransfer}>
+                        Send {selectedItems.length} case(s)
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
-            </>
-          )}
-        </div>
-      )}
 
-      {/* View shipped: show status of each shipped case */}
-      {viewShipped && (
-        <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '1px solid var(--border)' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Shipped cases</div>
-          {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
-            <p className="muted small">No shipped cases found.</p>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
-              {deliveredCases.map(c => (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
-                    <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
+              {/* Shipped cases with status + recall */}
+              {deliveredCases?.length > 0 && (
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Shipped ({deliveredCases.length})</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 6, marginBottom: 8 }}>
+                    {deliveredCases.map(c => (
+                      <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                            <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(c.id)} <CopyButton text={c.id} label="Copy case ID" /></div>
+                          </div>
+                          <span style={{
+                            display: 'inline-block', padding: '2px 8px', borderRadius: 12,
+                            fontSize: 11, fontWeight: 600, color: '#fff',
+                            background: c.pendingOut ? '#f59e0b' : '#3b82f6',
+                          }}>
+                            {c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At ${d.name(c.deliveredTo)}`}
+                          </span>
+                        </div>
+                        {p.isMyPallet && (
+                          <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={() => { setCaseRefresh(k => k + 1); onReload() }} />
+                        )}
+                      </div>
+                    ))}
                   </div>
-                  <span style={{
-                    display: 'inline-block', padding: '2px 8px', borderRadius: 12,
-                    fontSize: 11, fontWeight: 600, color: '#fff',
-                    background: c.pendingOut ? '#f59e0b' : '#3b82f6',
-                  }}>
-                    {c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At ${d.name(c.deliveredTo)}`}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Recall mode: show delivered cases with recall buttons */}
-      {recallMode && (
-        <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '2px solid #ef4444' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: '#ef4444' }}>Recall cases from retailer</div>
-          </div>
-          <p className="muted small" style={{ marginBottom: 8 }}>Recall delivered cases or cancel in-transit transfers.</p>
-          {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
-            <p className="muted small">No cases to recall.</p>
-          ) : (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6, marginBottom: 10 }}>
-                {deliveredCases.map(c => (
-                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
-                      <div className="muted" style={{ fontSize: 11 }}>{c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At: ${d.name(c.deliveredTo)}`}</div>
+                  {p.isMyPallet && deliveredCases.length > 1 && (
+                    <div style={{ padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {deliveredCases.some(c => !c.pendingOut) && (
+                          <input className="input" style={{ flex: 1 }} placeholder="Reason for recall (required for delivered cases)..." value={recallAllReason} onChange={e => setRecallAllReason(e.target.value)} maxLength={200} />
+                        )}
+                        <Button size="sm" variant="danger" loading={recallingAll} disabled={deliveredCases.some(c => !c.pendingOut) && !recallAllReason.trim()} onClick={handleRecallAll}>
+                          Recall all ({deliveredCases.length})
+                        </Button>
+                      </div>
                     </div>
-                    <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={() => { setCaseRefresh(k => k + 1); onReload() }} />
-                  </div>
-                ))}
-              </div>
-              {deliveredCases.length > 1 && (
-                <div style={{ padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {deliveredCases.some(c => !c.pendingOut) && (
-                      <input className="input" style={{ flex: 1 }} placeholder="Reason for recall (required for delivered cases)..." value={recallAllReason} onChange={e => setRecallAllReason(e.target.value)} maxLength={200} />
-                    )}
-                    <Button size="sm" variant="danger" loading={recallingAll} disabled={deliveredCases.some(c => !c.pendingOut) && !recallAllReason.trim()} onClick={handleRecallAll}>
-                      Recall all ({deliveredCases.length})
-                    </Button>
-                  </div>
+                  )}
                 </div>
+              )}
+
+              {/* Empty state */}
+              {!availableCases.length && !deliveredCases?.length && (
+                <p className="muted small">No cases found in this pallet.</p>
               )}
             </>
           )}
@@ -573,7 +536,7 @@ export function V2IncomingPanel({ onAccepted }) {
             <div className="muted small" style={{ marginTop: 2 }}>
               From {d.name(t.from)} &rarr; {d.name(s.address)} - Qty {t.level === 0 ? '1 pallet' : `1 ${levelName.toLowerCase()}`} - Batch {t.batchNumber}
             </div>
-            <div className="muted small">Level: {levelName} - ID: {short(t.itemId)}</div>
+            <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>Level: {levelName} - ID: {short(t.itemId)} <CopyButton text={t.itemId} label="Copy ID" /></div>
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={t.palletId} productName={t.productName} />
@@ -595,7 +558,7 @@ export function V2IncomingPanel({ onAccepted }) {
               <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: '#ef4444' }}>Return request</span>
             </div>
             <div className="muted small" style={{ marginTop: 2 }}>From {d.name(req.from)} - {levelName} - Reason: {req.reason}</div>
-            <div className="muted small">ID: {short(req.itemId)}</div>
+            <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(req.itemId)} <CopyButton text={req.itemId} label="Copy ID" /></div>
           </div>
           <div className="row" style={{ gap: 6 }}>
             <Button size="sm" variant="primary" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} disabled={!!busy} onClick={() => acceptReturn(req.itemId, d.name(req.from))}>Accept return</Button>

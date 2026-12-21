@@ -6,7 +6,7 @@ import { short, fmtDate } from '../lib/format'
 import { getProof, levelLabel } from '../lib/merkle'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { VerifyChainButton } from './V2History'
-import { Alert, Button, Card, Empty, Field, Loading, Modal } from './ui'
+import { Alert, Button, Card, CopyButton, Empty, Field, Loading, Modal } from './ui'
 
 export function usePendingReturnCount(address) {
   return useLoad(async () => {
@@ -200,7 +200,7 @@ export function V2ReturnPanel() {
         <div className="row-between">
           <div>
             <b>{item.productName}</b> <span className="muted small">{item.label}</span>
-            <div className="muted small">From: {d.name(item.manufacturer)} - ID: {short(item.itemId)}</div>
+            <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>From: {d.name(item.manufacturer)} - ID: {short(item.itemId)} <CopyButton text={item.itemId} label="Copy ID" /></div>
           </div>
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={item.palletId} productName={item.productName} />
@@ -222,7 +222,7 @@ export function V2ReturnPanel() {
                   <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
                   <div className="muted small">From: {d.name(req.from)} - {fmtDate(req.requestedAt)}</div>
                   <div className="muted small">Reason: {req.reason}</div>
-                  <div className="muted small">ID: {short(req.itemId)}</div>
+                  <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(req.itemId)} <CopyButton text={req.itemId} label="Copy ID" /></div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
                   <VerifyChainButton palletId={req.palletId} productName={req.productName} />
@@ -322,7 +322,7 @@ export function V2RecallPanel({ onAccepted }) {
                   <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
                   <div className="muted small">From: {d.name(req.from)} - {fmtDate(req.requestedAt)}</div>
                   <div className="muted small">Reason: {req.reason}</div>
-                  <div className="muted small">ID: {short(req.itemId)}</div>
+                  <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(req.itemId)} <CopyButton text={req.itemId} label="Copy ID" /></div>
                 </div>
                 <div className="row" style={{ gap: 6 }}>
                   <VerifyChainButton palletId={req.palletId} productName={req.productName} />
@@ -353,7 +353,7 @@ function ReturnModal({ item, busy, onReturn, onClose }) {
     <Modal title={`Return - ${item.productName} (${item.label})`} onClose={onClose} width={500}>
       <div className="stack" style={{ gap: 12 }}>
         <div>
-          <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v">{short(item.itemId)}</div></div>
+          <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{short(item.itemId)} <CopyButton text={item.itemId} label="Copy ID" /></div></div>
         </div>
         <Field label="Return to *">
           <select className="input" value={to} onChange={e => setTo(e.target.value)}>
@@ -383,7 +383,7 @@ function RecallModal({ item, busy, onRecall, onClose }) {
     <Modal title={`Recall - ${item.productName} (${item.label})`} onClose={onClose} width={500}>
       <div className="stack" style={{ gap: 12 }}>
         <div>
-          <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v">{short(item.itemId)}</div></div>
+          <div className="kv-item"><div className="kv-k">Item</div><div className="kv-v" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{short(item.itemId)} <CopyButton text={item.itemId} label="Copy ID" /></div></div>
           <div className="kv-item"><div className="kv-k">Currently held by</div><div className="kv-v">{d.name(item.currentOwner)}</div></div>
         </div>
         <Field label="Reason for recall *">

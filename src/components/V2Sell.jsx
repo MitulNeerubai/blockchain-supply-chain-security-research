@@ -8,7 +8,7 @@ import { loadPalletTree } from '../lib/v2store'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, Modal, SearchBar } from './ui'
+import { Alert, Button, Card, CopyButton, Empty, Loading, Modal, SearchBar } from './ui'
 
 export function V2SellPanel({ onLoaded, refreshKey }) {
   const s = useSession()
@@ -182,7 +182,7 @@ export function V2SoldPanel({ onLoaded, refreshKey }) {
           <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
               <span className="small">Unit {i + 1}</span>
-              <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
+              <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)} <CopyButton text={u.id} label="Copy unit ID" /></span>
             </div>
             <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
               {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
@@ -256,7 +256,7 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
           <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
               <span>Unit {units.indexOf(u) + 1}</span>
-              <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)}</span>
+              <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)} <CopyButton text={u.id} label="Copy unit ID" /></span>
             </div>
             <Button size="sm" variant="success" loading={busy === 'v2sell:' + u.id.slice(0, 10)} onClick={() => handleSell(u)}>Sell</Button>
           </div>

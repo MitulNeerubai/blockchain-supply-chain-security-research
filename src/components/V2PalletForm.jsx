@@ -11,7 +11,7 @@ import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { RecallButton, V2RecallPanel } from './V2Return'
-import { Alert, Button, Card, Empty, Field, Loading, Modal, SearchBar, Stat, useToast } from './ui'
+import { Alert, Button, Card, CopyButton, Empty, Field, Loading, Modal, SearchBar, Stat, useToast } from './ui'
 import QRCode from 'qrcode'
 
 const DEFAULT_FORM = {
@@ -427,7 +427,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                   {p.numCases} cases / {p.numBoxes} boxes / {p.numUnits} units -
                   committed {new Date(Number(p.committedAt) * 1000).toLocaleDateString()}
                 </div>
-                <div className="muted small">ID: {short(p.palletId)}</div>
+                <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(p.palletId)} <CopyButton text={p.palletId} label="Copy pallet ID" /></div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                   <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: statusColor }}>{statusLabel}</span>
                   {p.expiryDate && (

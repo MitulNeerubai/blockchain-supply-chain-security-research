@@ -317,7 +317,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
   if (searched) {
     for (const p of searched) { counts.all++; counts[getCategory(p)]++ }
   }
-  const filtered = filter === 'all' ? searched : searched?.filter(p => getCategory(p) === filter)
+  const filtered = (q || filter === 'all') ? searched : searched?.filter(p => getCategory(p) === filter)
 
   function confirmDelete() {
     if (!deleteTarget) return

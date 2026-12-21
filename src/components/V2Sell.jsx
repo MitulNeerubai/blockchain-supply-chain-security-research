@@ -33,6 +33,7 @@ export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
         if (tree) {
           const units = tree.units || []
           p.totalUnits = units.length
+          p.myUnits = units
           const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
           p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
           p.expiryDate = tree.productDetails?.expiryDate || null
@@ -50,27 +51,33 @@ export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
       const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId).catch(() => ethers.ZeroAddress)))
       const ownedCases = cases.filter((c, i) => checks[i].toLowerCase() === s.address.toLowerCase())
       if (ownedCases.length > 0) {
-        const caseId = ownedCases[0].id
-        const pendingRet = await reader().ptv2.getPendingReturn(caseId).catch(() => null)
-        p.hasPendingReturn = pendingRet && pendingRet.from !== ethers.ZeroAddress
-        p.returnTo = p.hasPendingReturn ? pendingRet.to : null
-        const units = tree.units || []
-        p.totalUnits = units.length
-        const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
-        p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
-        p.expiryDate = tree.productDetails?.expiryDate || null
-        p.ownsPallet = false
         let upstream = checks.find(o => o !== ethers.ZeroAddress && o.toLowerCase() !== s.address.toLowerCase() && o.toLowerCase() !== p.manufacturer.toLowerCase())
         if (!upstream || upstream.toLowerCase() === p.manufacturer.toLowerCase()) {
-          const filter = reader().ptv2.filters.ItemTransferred(null, caseId)
+          const filter = reader().ptv2.filters.ItemTransferred(null, ownedCases[0].id)
           const txEvents = await reader().ptv2.queryFilter(filter).catch(() => [])
           const myTransfer = [...txEvents].reverse().find(ev => ev.args.to?.toLowerCase() === s.address.toLowerCase())
           if (myTransfer) upstream = myTransfer.args.from
         }
-        p.returnTarget = upstream || palletOwner
-        p.returnItemId = caseId
-        p.returnLevel = 1
-        owned.push(p)
+        for (const oc of ownedCases) {
+          const pendingRet = await reader().ptv2.getPendingReturn(oc.id).catch(() => null)
+          const caseUnits = (tree.units || []).filter(u => u.caseId === oc.id)
+          const saleInfos = await Promise.all(caseUnits.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+          owned.push({
+            ...p,
+            caseId: oc.id,
+            caseSerial: oc.serial,
+            hasPendingReturn: pendingRet && pendingRet.from !== ethers.ZeroAddress,
+            returnTo: pendingRet && pendingRet.from !== ethers.ZeroAddress ? pendingRet.to : null,
+            totalUnits: caseUnits.length,
+            myUnits: caseUnits,
+            soldCount: saleInfos.filter(info => info && Number(info.count) > 0).length,
+            expiryDate: tree.productDetails?.expiryDate || null,
+            ownsPallet: false,
+            returnTarget: upstream || palletOwner,
+            returnItemId: oc.id,
+            returnLevel: 1,
+          })
+        }
       }
     }))
     return owned
@@ -95,10 +102,10 @@ export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
   function renderPallet(p) {
     const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
     return (
-      <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
+      <div key={p.caseId || p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
         <div className="row-between">
           <div>
-            <b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span>
+            <b>{p.productName}{p.caseSerial ? ` - Case ${p.caseSerial}` : ''}</b> <span className="muted small">Batch: {p.batchNumber}</span>
             <div className="muted small">{p.totalUnits - (p.soldCount || 0)} available / {p.soldCount || 0} sold / {p.totalUnits} total units - by {d.name(p.manufacturer)}</div>
             <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
               {p.hasPendingReturn && (
@@ -220,7 +227,7 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
   const [saleInfo, setSaleInfo] = useState({})
   const [justSold, setJustSold] = useState({})
   const tree = loadPalletTree(pallet.palletId)
-  const units = tree?.units || []
+  const units = pallet.myUnits || tree?.units || []
 
   useEffect(() => {
     Promise.all(units.map(u =>
@@ -252,7 +259,7 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
   }
 
   return (
-    <Modal title={`Sell units - ${pallet.productName}`} onClose={handleClose} width={600}>
+    <Modal title={`Sell units - ${pallet.productName}${pallet.caseSerial ? ` (Case ${pallet.caseSerial})` : ''}`} onClose={handleClose} width={600}>
       <p className="muted small" style={{ marginBottom: 12 }}>Select a unit to sell. It will be removed from the list once sold.</p>
       <div style={{ maxHeight: 400, overflow: 'auto' }}>
         {Object.keys(saleInfo).length === 0 && units.length > 0 ? <Loading /> :

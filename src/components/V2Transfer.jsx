@@ -274,7 +274,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
         <div className="row" style={{ gap: 6 }}>
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-          {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+          {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} onDone={onReload} />}
           {p.isMyPallet && hasShippedCases && !p.hasPendingReturn && (
             <Button size="sm" variant={recallMode ? 'ghost' : 'danger'} onClick={() => { setRecallMode(!recallMode); setOpen(false) }}>
               {recallMode ? 'Close' : 'Recall cases'}

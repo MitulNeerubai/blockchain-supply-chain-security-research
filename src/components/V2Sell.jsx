@@ -97,7 +97,7 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
             <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-            {!p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+            {!p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} onDone={pallets.reload} />}
             {!p.hasPendingReturn && <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>}
           </div>
         </div>

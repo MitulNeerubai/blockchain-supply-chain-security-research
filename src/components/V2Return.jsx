@@ -64,7 +64,7 @@ export function RecallButton({ palletId, itemId, productName, currentOwner, onDo
   )
 }
 
-export function ReturnButton({ palletId, itemId, level, productName, manufacturer }) {
+export function ReturnButton({ palletId, itemId, level, productName, manufacturer, onDone }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -80,7 +80,7 @@ export function ReturnButton({ palletId, itemId, level, productName, manufacture
       palletId, itemId, proof.level, proof.parentId, proof.proof, manufacturer, reason.trim()
     ), {
       success: `Return requested. Waiting for ${d.name(manufacturer)} to accept.`,
-      onDone: () => setOpen(false),
+      onDone: () => { setOpen(false); onDone?.() },
     })
   }
 

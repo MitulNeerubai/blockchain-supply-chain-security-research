@@ -478,10 +478,12 @@ contract ProductTransferV2 {
         return _pendingReturnIds;
     }
 
-    // ── Recall (manufacturer force-pulls items back) ────────────────────────
+    // ── Recall (force-pull items back up the chain) ─────────────────────────
 
-    /// @notice Pallet manufacturer recalls an item from anyone downstream.
-    ///         Only the manufacturer who committed the pallet can recall.
+    /// @notice Pallet manufacturer or pallet owner recalls an item downstream.
+    ///         The manufacturer can recall any item in the pallet.
+    ///         The pallet owner (e.g. distributor) can recall cases/boxes/units
+    ///         that were transferred to someone else (e.g. retailer).
     function recallItem(
         bytes32 palletId,
         bytes32 itemId,
@@ -492,13 +494,17 @@ contract ProductTransferV2 {
     ) external {
         PalletCommitment storage p = _pallets[palletId];
         require(p.manufacturer != address(0), "V2: pallet not found");
-        require(p.manufacturer == msg.sender, "V2: only the pallet manufacturer");
+
+        address palletOwner = _owners[palletId];
+        bool isManufacturer = p.manufacturer == msg.sender;
+        bool isPalletOwner  = palletOwner != address(0) && palletOwner == msg.sender;
+        require(isManufacturer || isPalletOwner, "V2: only manufacturer or pallet owner");
         require(bytes(reason).length > 0, "V2: reason required");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
 
         address currentOwner = _owners[itemId];
-        require(currentOwner != address(0) && currentOwner != msg.sender, "V2: already owned by manufacturer");
+        require(currentOwner != address(0) && currentOwner != msg.sender, "V2: already owned by caller");
 
         _owners[itemId] = msg.sender;
 

@@ -9,7 +9,7 @@ import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
-import { ReturnButton } from './V2Return'
+import { ReturnButton, RecallButton } from './V2Return'
 import { Alert, Button, Card, Empty, Loading, useToast } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
@@ -166,9 +166,9 @@ export function V2TransferPanel({ onLoaded, search }) {
           : !filtered?.length ? <Empty icon="📦" title={q ? 'No matching pallets' : 'No pallets yet'}>{q ? 'Try a different search term.' : 'Pallets you receive from manufacturers will appear here after you accept them.'}</Empty>
           : grouped ? grouped.map(([mfAddr, items]) => (
             <MfGroup key={mfAddr} address={mfAddr} d={d} count={items.length}>
-              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
+              {items.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} onReload={pallets.reload} />)}
             </MfGroup>
-          )) : filtered.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} />)}
+          )) : filtered.map(p => <PalletCard key={p.palletId} p={p} s={s} d={d} partners={partners.data || []} onTransfer={batchTransferItems} busy={busy} onReload={pallets.reload} />)}
       </Card>
     </div>
   )
@@ -200,10 +200,12 @@ export function MfGroup({ address, d, children, count }) {
   )
 }
 
-function PalletCard({ p, s, d, partners, onTransfer, busy }) {
+function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   const [open, setOpen] = useState(false)
+  const [recallMode, setRecallMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState([])
   const [availableCases, setAvailableCases] = useState(null)
+  const [deliveredCases, setDeliveredCases] = useState(null)
   const [to, setTo] = useState('')
 
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
@@ -211,14 +213,15 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
   const notInTransit = p.status !== 1
   const allShipped = p.shippedCases > 0 && p.shippedCases >= p.numCases
   const canOpen = notInTransit && !allShipped && p.numCases > 0 && !p.hasPendingReturn
+  const hasShippedCases = (p.deliveredCases || 0) > 0
 
   useEffect(() => {
-    if (!open) return
+    if (!open && !recallMode) return
     const tree = loadPalletTree(p.palletId)
     const cases = tree?.cases || []
-    if (!cases.length) { setAvailableCases([]); return }
+    if (!cases.length) { setAvailableCases([]); setDeliveredCases([]); return }
     ;(async () => {
-      const checks = await Promise.all(cases.map(async c => {
+      const checks = await Promise.all(cases.map(async (c, i) => {
         const [owner, pt] = await Promise.all([
           reader().ptv2.getItemOwner(c.id),
           reader().ptv2.getPendingTransfer(c.id),
@@ -227,11 +230,13 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
           ? p.isMyPallet
           : owner.toLowerCase() === s.address.toLowerCase()
         const pendingOut = pt.from.toLowerCase() === s.address.toLowerCase()
-        return { ...c, mine, pendingOut }
+        const deliveredTo = (!mine && !pendingOut && owner !== ethers.ZeroAddress) ? owner : null
+        return { ...c, mine, pendingOut, owner, deliveredTo, idx: i + 1 }
       }))
       setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
+      setDeliveredCases(checks.filter(c => c.deliveredTo))
     })()
-  }, [open, p.palletId])
+  }, [open, recallMode, p.palletId])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
@@ -268,8 +273,13 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
           <VerifyChainButton palletId={p.palletId} productName={p.productName} />
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
+          {p.isMyPallet && hasShippedCases && !p.hasPendingReturn && (
+            <Button size="sm" variant={recallMode ? 'ghost' : 'danger'} onClick={() => { setRecallMode(!recallMode); setOpen(false) }}>
+              {recallMode ? 'Close' : 'Recall cases'}
+            </Button>
+          )}
           {canOpen && (
-            <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]) }}>
+            <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]); setRecallMode(false) }}>
               {open ? 'Close' : 'Open pallet'}
             </Button>
           )}
@@ -321,6 +331,30 @@ function PalletCard({ p, s, d, partners, onTransfer, busy }) {
                 </div>
               )}
             </>
+          )}
+        </div>
+      )}
+
+      {/* Recall mode: show delivered cases with recall buttons */}
+      {recallMode && (
+        <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '2px solid #ef4444' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: '#ef4444' }}>Force recall cases from retailer</div>
+          <p className="muted small" style={{ marginBottom: 8 }}>This immediately transfers ownership back to you without the retailer's consent.</p>
+          {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
+            <p className="muted small">No cases to recall. Cases may still be in transit (pending acceptance).</p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
+              {deliveredCases.map(c => (
+                <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                    <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
+                    <div className="muted" style={{ fontSize: 11 }}>At: {d.name(c.deliveredTo)}</div>
+                  </div>
+                  <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.deliveredTo} onDone={onReload} />
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

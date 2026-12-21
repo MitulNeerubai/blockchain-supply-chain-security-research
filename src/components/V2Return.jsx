@@ -287,41 +287,6 @@ export function V2RecallPanel() {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
-  const [recallModal, setRecallModal] = useState(null)
-
-  const recallable = useLoad(async () => {
-    const palletIds = await reader().ptv2.getManufacturerPallets(s.address)
-    if (!palletIds.length) return []
-    const rows = await Promise.all(palletIds.map(id => reader().ptv2.getPallet(id)))
-    const items = []
-    for (let i = 0; i < rows.length; i++) {
-      const p = rows[i]
-      const palletId = palletIds[i]
-      const tree = await ensureTree(palletId, p.ipfsCID, s.signer)
-      if (!tree) continue
-
-      const [palletOwner, palletReturn] = await Promise.all([
-        reader().ptv2.getItemOwner(palletId),
-        reader().ptv2.getPendingReturn(palletId).catch(() => ({ from: ethers.ZeroAddress })),
-      ])
-      const palletHasPendingReturn = palletReturn.from !== ethers.ZeroAddress
-      if (palletOwner.toLowerCase() !== s.address.toLowerCase() && palletOwner !== ethers.ZeroAddress && !palletHasPendingReturn) {
-        items.push({ palletId, itemId: palletId, level: 0, productName: p.productName, currentOwner: palletOwner, label: 'Pallet' })
-      }
-
-      const cases = tree.cases || []
-      const [caseOwners, caseReturns] = await Promise.all([
-        Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id))),
-        Promise.all(cases.map(c => reader().ptv2.getPendingReturn(c.id).catch(() => ({ from: ethers.ZeroAddress })))),
-      ])
-      cases.forEach((c, j) => {
-        if (caseOwners[j] !== ethers.ZeroAddress && caseOwners[j].toLowerCase() !== s.address.toLowerCase() && caseReturns[j].from === ethers.ZeroAddress) {
-          items.push({ palletId, itemId: c.id, level: 1, productName: p.productName, currentOwner: caseOwners[j], label: 'Case' })
-        }
-      })
-    }
-    return items
-  }, [s.address])
 
   const incoming = useLoad(async () => {
     const pendingIds = await reader().ptv2.getPendingReturnIds()
@@ -335,14 +300,14 @@ export function V2RecallPanel() {
     return checks.filter(Boolean)
   }, [s.address])
 
-  const reloadAll = () => { recallable.reload(); incoming.reload() }
-
   return (
     <div className="stack">
-      {(incoming.data?.length > 0) && (
-        <Card title="Incoming returns" subtitle="Items being returned to you. Accept to take ownership back.">
-          {incoming.data.map(req => (
-            <div key={req.itemId} className="card" style={{ padding: 14, marginBottom: 8, borderLeft: '3px solid var(--warning)' }}>
+      <Card title="Incoming returns" subtitle="Items being returned to you. Accept to take ownership back."
+        actions={<Button variant="ghost" size="sm" onClick={incoming.reload}>Refresh</Button>}>
+        {incoming.loading ? <Loading /> : incoming.error ? <Alert type="error">{incoming.error}</Alert>
+          : !incoming.data?.length ? <Empty icon="📦" title="No pending returns">When a distributor or retailer returns an item, it will appear here for you to accept.</Empty>
+          : incoming.data.map(req => (
+            <div key={req.itemId} className="card" style={{ padding: 14, marginBottom: 8, borderLeft: '3px solid var(--warning, #f59e0b)' }}>
               <div className="row-between">
                 <div>
                   <b>{req.productName}</b> <span className="muted small">{levelLabel(req.level)}</span>
@@ -350,55 +315,18 @@ export function V2RecallPanel() {
                   <div className="muted small">Reason: {req.reason}</div>
                   <div className="muted small">ID: {short(req.itemId)}</div>
                 </div>
-                <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
-                  run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
-                    success: `Return accepted from ${d.name(req.from)}.`, onDone: reloadAll,
-                  })
-                }}>Accept</Button>
-              </div>
-            </div>
-          ))}
-        </Card>
-      )}
-
-      <Card title="Force recall" subtitle="As the manufacturer, you can recall any item from anyone downstream."
-        actions={<Button variant="ghost" size="sm" onClick={reloadAll}>Refresh</Button>}>
-        {recallable.loading ? <Loading /> : recallable.error ? <Alert type="error">{recallable.error}</Alert>
-          : !recallable.data?.length ? <Empty icon="📦" title="No items downstream">All items are with you or have no tree data loaded.</Empty>
-          : recallable.data.map(item => (
-            <div key={item.itemId} className="card" style={{ padding: 14, marginBottom: 8 }}>
-              <div className="row-between">
-                <div>
-                  <b>{item.productName}</b> <span className="muted small">{item.label}</span>
-                  <div className="muted small">Held by: {d.name(item.currentOwner)} - ID: {short(item.itemId)}</div>
-                </div>
                 <div className="row" style={{ gap: 6 }}>
-                  <VerifyChainButton palletId={item.palletId} productName={item.productName} />
-                  <Button size="sm" variant="ghost" onClick={() => setRecallModal(item)}>Recall</Button>
+                  <VerifyChainButton palletId={req.palletId} productName={req.productName} />
+                  <Button size="sm" loading={busy === 'v2accept:' + req.itemId.slice(0, 10)} onClick={() => {
+                    run('v2accept:' + req.itemId.slice(0, 10), () => s.write.ptv2.acceptReturn(req.itemId), {
+                      success: `Return accepted from ${d.name(req.from)}.`, onDone: incoming.reload,
+                    })
+                  }}>Accept return</Button>
                 </div>
               </div>
             </div>
           ))}
       </Card>
-      {recallModal && (
-        <RecallModal
-          item={recallModal}
-          busy={busy}
-          onRecall={async (item, reason) => {
-            const p = await reader().ptv2.getPallet(item.palletId)
-            const tree = await ensureTree(item.palletId, p.ipfsCID, s.signer)
-            if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
-            const proof = getProof(tree, item.itemId)
-            await run('v2recall:' + item.itemId.slice(0, 10), () => s.write.ptv2.recallItem(
-              item.palletId, item.itemId, proof.level, proof.parentId, proof.proof, reason
-            ), {
-              success: `Item recalled from ${d.name(item.currentOwner)}.`,
-              onDone: () => { setRecallModal(null); reloadAll() },
-            })
-          }}
-          onClose={() => setRecallModal(null)}
-        />
-      )}
     </div>
   )
 }

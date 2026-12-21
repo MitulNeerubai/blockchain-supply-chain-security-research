@@ -4,7 +4,7 @@ import { useLoad, useSession } from '../lib/app'
 import { Button, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
-import { EmailSettings } from '../components/EmailSettings'
+import { NotificationsPanel, useRecallCount } from '../components/Notifications'
 import DashFrame from '../components/DashFrame'
 import { V2TransferPanel, V2IncomingPanel } from '../components/V2Transfer'
 
@@ -63,6 +63,7 @@ export default function Distributor() {
   const requests = useLoad(() => loadRequestsFor(s.address), [s.address])
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
+  const recalls = useRecallCount(s.address)
   const [tab, setTab] = useState('products')
   const [productFilter, setProductFilter] = useState('incoming')
   const [palletCount, setPalletCount] = useState(null)
@@ -105,7 +106,7 @@ export default function Distributor() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
         { id: 'products', label: 'Products', icon: '📦', badge: inCount },
-        { id: 'email', label: 'Notifications', icon: '📧' },
+        { id: 'email', label: 'Notifications', icon: '📧', badge: recalls.count || 0 },
       ]} />
 
       {tab === 'products' && (
@@ -131,7 +132,7 @@ export default function Distributor() {
           <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />
         </div>
       )}
-      {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
+      {tab === 'email' && <NotificationsPanel address={s.address} signer={s.signer} />}
     </DashFrame>
   )
 }

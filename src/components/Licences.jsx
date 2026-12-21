@@ -375,6 +375,8 @@ export function LicenceApply() {
   const issuerRole = ISSUER_OF[s.role]
   const licName = s.role === 'Manufacturer' ? 'Manufacturing License' : 'Trade License'
 
+  const [selected, setSelected] = useState('')
+
   const data = useLoad(async () => {
     if (!issuerRole) return []
     const { cred } = reader()
@@ -387,7 +389,7 @@ export function LicenceApply() {
   }, [d.dir, s.address, s.role, net.creds])
 
   if (!issuerRole) return null
-  const rows = (data.data || []).filter(x => !x.licensed)   // only ones that have not licensed me yet
+  const rows = (data.data || []).filter(x => !x.licensed)
   if (!data.loading && !rows.length) return null
 
   const apply = x => run('apply:' + x.address, () => s.write.cred.requestLicence(x.address), {
@@ -399,7 +401,6 @@ export function LicenceApply() {
 
   const pending = rows.filter(x => x.requested)
   const available = rows.filter(x => !x.requested)
-  const [selected, setSelected] = useState('')
 
   return (
     <div className="apply-banner card">

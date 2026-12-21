@@ -117,6 +117,18 @@ export function V2PalletForm({ onCommitted }) {
       ), {
         success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', encrypted tree on IPFS' : ''}).`,
         onDone: async () => {
+          const parentItemIds = []
+          const parentParentIds = []
+          for (const box of pallet.boxes) { parentItemIds.push(box.id); parentParentIds.push(box.parentId) }
+          for (const cas of pallet.cases) { parentItemIds.push(cas.id); parentParentIds.push(cas.parentId) }
+          if (parentItemIds.length > 0) {
+            try {
+              const ptx = await s.write.ptv2.registerItemParents(pallet.palletId, parentItemIds, parentParentIds)
+              await ptx.wait()
+            } catch (e) {
+              console.warn('registerItemParents failed:', e)
+            }
+          }
           if (pendingDEK && pendingCID) {
             const keyToast = toast.show({ type: 'pending', text: 'Storing your encryption key on-chain...', sticky: true })
             try {

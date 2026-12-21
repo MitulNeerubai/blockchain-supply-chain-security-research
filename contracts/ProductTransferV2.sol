@@ -62,6 +62,9 @@ contract ProductTransferV2 {
     /// itemId => palletId (set on first transfer, links item to its pallet)
     mapping(bytes32 => bytes32) private _itemPallet;
 
+    /// itemId => parentId (cached parent chain for full ownership resolution)
+    mapping(bytes32 => bytes32) private _parentOf;
+
     /// Duplicate-sale detection (professor: "flag any idU sold more than once")
     mapping(bytes32 => uint256) private _saleCount;
     mapping(bytes32 => address) private _firstSoldBy;
@@ -215,6 +218,24 @@ contract ProductTransferV2 {
         );
     }
 
+    /// @notice Register parent-chain mappings for items in a pallet so that
+    ///         ownership resolution can walk the full hierarchy (unit -> box ->
+    ///         case -> pallet). Call once after commitPallet.
+    function registerItemParents(
+        bytes32 palletId,
+        bytes32[] calldata itemIds,
+        bytes32[] calldata parentIds
+    ) external {
+        PalletCommitment storage p = _pallets[palletId];
+        require(p.manufacturer == msg.sender, "V2: only pallet manufacturer");
+        require(itemIds.length == parentIds.length, "V2: length mismatch");
+        for (uint256 i = 0; i < itemIds.length; i++) {
+            if (_parentOf[itemIds[i]] == bytes32(0)) {
+                _parentOf[itemIds[i]] = parentIds[i];
+            }
+        }
+    }
+
     // ── Transfer (two-step: initiate -> accept) ─────────────────────────────
 
     /// @notice Initiate a transfer. Ownership stays with sender until recipient
@@ -242,6 +263,7 @@ contract ProductTransferV2 {
         });
         _pendingTransferIds.push(itemId);
         _itemPallet[itemId] = palletId;
+        if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
         auditLog.logAction(msg.sender, "TRANSFER_INITIATED", "");
         emit TransferInitiated(palletId, itemId, msg.sender, to, level);
@@ -314,6 +336,7 @@ contract ProductTransferV2 {
             });
             _pendingTransferIds.push(items[i].itemId);
             _itemPallet[items[i].itemId] = palletId;
+            if (_parentOf[items[i].itemId] == bytes32(0)) _parentOf[items[i].itemId] = items[i].parentId;
             emit TransferInitiated(palletId, items[i].itemId, msg.sender, to, items[i].level);
         }
 
@@ -377,6 +400,10 @@ contract ProductTransferV2 {
         require(p.manufacturer != address(0), "V2: pallet not found");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
+        if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
+
+        address owner = _resolveOwner(p, itemId, parentId);
+        require(owner == msg.sender, "V2: not the item owner");
 
         _saleCount[itemId]++;
         bool duplicate = _saleCount[itemId] > 1;
@@ -409,6 +436,7 @@ contract ProductTransferV2 {
         require(_pendingReturns[itemId].from == address(0), "V2: return already pending");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
+        if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
         address itemOwner = _owners[itemId];
         require(itemOwner == msg.sender, "V2: not the item owner");
@@ -502,9 +530,10 @@ contract ProductTransferV2 {
         require(bytes(reason).length > 0, "V2: reason required");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
+        if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
-        address currentOwner = _owners[itemId];
-        require(currentOwner != address(0) && currentOwner != msg.sender, "V2: already owned by caller");
+        address currentOwner = _resolveOwner(p, itemId, parentId);
+        require(currentOwner != msg.sender, "V2: already owned by caller");
 
         _owners[itemId] = msg.sender;
 
@@ -624,25 +653,12 @@ contract ProductTransferV2 {
         );
     }
 
-    /// Ownership check. Walks: item -> direct parent -> pallet.
-    /// Professor: "seller is current owner of the item or its parent" and
-    /// "block double transfers" (once transferred, can't be re-sold).
+    /// Ownership check. Walks the full parent chain: item -> parent -> grandparent -> ... -> pallet.
     function _checkOwnership(
-        PalletCommitment storage p, bytes32 itemId, bytes32 parentId, uint8 level
+        PalletCommitment storage p, bytes32 itemId, bytes32 parentId, uint8 /* level */
     ) internal view {
-        address itemOwner = _owners[itemId];
-        if (itemOwner != address(0)) {
-            require(itemOwner == msg.sender, "V2: not the item owner");
-            return;
-        }
-        if (level > LEVEL_PALLET) {
-            address parentOwner = _owners[parentId];
-            if (parentOwner != address(0)) {
-                require(parentOwner == msg.sender, "V2: parent transferred to another party");
-                return;
-            }
-        }
-        require(_owners[p.palletId] == msg.sender, "V2: not the pallet owner");
+        address resolved = _resolveOwner(p, itemId, parentId);
+        require(resolved == msg.sender, "V2: not the item owner");
     }
 
     /// Credential check for transfers. MF must have a valid credential;
@@ -662,13 +678,20 @@ contract ProductTransferV2 {
         require(credRegistry.isLicensedBy(to, msg.sender), "V2: recipient not licensed by you");
     }
 
+    /// Walk the full parent chain: item -> parent -> grandparent -> ... -> pallet -> manufacturer.
     function _resolveOwner(PalletCommitment storage p, bytes32 itemId, bytes32 parentId)
         internal view returns (address)
     {
         address o = _owners[itemId];
         if (o != address(0)) return o;
-        o = _owners[parentId];
-        if (o != address(0)) return o;
+
+        bytes32 cur = parentId;
+        for (uint8 depth = 0; depth < 4 && cur != bytes32(0); depth++) {
+            o = _owners[cur];
+            if (o != address(0)) return o;
+            cur = _parentOf[cur];
+        }
+
         o = _owners[p.palletId];
         if (o != address(0)) return o;
         return p.manufacturer;

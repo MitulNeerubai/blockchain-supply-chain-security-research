@@ -50,6 +50,21 @@ async function commitPallet(ptv2, mf, pallet, ipfsCID = "QmTestCID123") {
     pallet.numCases, pallet.numBoxes, pallet.numUnits,
     pallet.productName, pallet.batchNumber, ipfsCID
   );
+
+  const itemIds = [];
+  const parentIds = [];
+  for (const box of pallet.boxes) {
+    itemIds.push(box.id);
+    parentIds.push(box.parentId);
+  }
+  for (const cas of pallet.cases) {
+    itemIds.push(cas.id);
+    parentIds.push(cas.parentId);
+  }
+  if (itemIds.length > 0) {
+    await ptv2.connect(mf).registerItemParents(pallet.palletId, itemIds, parentIds);
+  }
+
   return tx;
 }
 
@@ -494,7 +509,7 @@ describe("ProductTransferV2 - verifyItem (view, zero gas)", () => {
       pallet.palletId, unit1.id, up1.level, up1.parentId, up1.proof
     );
     expect(r1.currentOwner).to.equal(f.dt.address);
-    expect(r0.currentOwner).to.equal(f.dt.address);
+    expect(r0.currentOwner).to.equal(f.rt.address);
   });
 
   it("returns false for wrong proof", async () => {
@@ -524,7 +539,12 @@ describe("ProductTransferV2 - markSold (duplicate detection)", () => {
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
 
-    const unit = pallet.units[0];
+    const pp = getProof(pallet, pallet.palletId);
+    await transferItem(f.ptv2, f.mf, f.dt, pallet.palletId, pallet.palletId, pp);
+    const c0 = getProof(pallet, pallet.cases[0].id);
+    await transferItem(f.ptv2, f.dt, f.rt, pallet.palletId, pallet.cases[0].id, c0);
+
+    const unit = pallet.units.find(u => u.caseId === pallet.cases[0].id);
     const up = getProof(pallet, unit.id);
     const tx = await f.ptv2.connect(f.rt).markSold(
       pallet.palletId, unit.id, up.level, up.parentId, up.proof
@@ -542,7 +562,12 @@ describe("ProductTransferV2 - markSold (duplicate detection)", () => {
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
 
-    const unit = pallet.units[0];
+    const pp = getProof(pallet, pallet.palletId);
+    await transferItem(f.ptv2, f.mf, f.dt, pallet.palletId, pallet.palletId, pp);
+    const c0 = getProof(pallet, pallet.cases[0].id);
+    await transferItem(f.ptv2, f.dt, f.rt, pallet.palletId, pallet.cases[0].id, c0);
+
+    const unit = pallet.units.find(u => u.caseId === pallet.cases[0].id);
     const up = getProof(pallet, unit.id);
 
     await f.ptv2.connect(f.rt).markSold(
@@ -714,7 +739,12 @@ describe("ProductTransferV2 - gas benchmarks", () => {
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
 
-    const unit = pallet.units[0];
+    const pp = getProof(pallet, pallet.palletId);
+    await transferItem(f.ptv2, f.mf, f.dt, pallet.palletId, pallet.palletId, pp);
+    const c0 = getProof(pallet, pallet.cases[0].id);
+    await transferItem(f.ptv2, f.dt, f.rt, pallet.palletId, pallet.cases[0].id, c0);
+
+    const unit = pallet.units.find(u => u.caseId === pallet.cases[0].id);
     const up = getProof(pallet, unit.id);
     const tx = await f.ptv2.connect(f.rt).markSold(
       pallet.palletId, unit.id, up.level, up.parentId, up.proof
@@ -953,7 +983,7 @@ describe("ProductTransferV2 - recallItem (manufacturer force-pull)", () => {
     expect(await f.ptv2.getItemOwner(pallet.cases[0].id)).to.equal(f.mf.address);
   });
 
-  it("only pallet manufacturer can recall", async () => {
+  it("pallet owner cannot recall item they already own", async () => {
     const f = await fullChainV2();
     const pallet = makePallet(f.mfSecret);
     await commitPallet(f.ptv2, f.mf, pallet);
@@ -964,7 +994,21 @@ describe("ProductTransferV2 - recallItem (manufacturer force-pull)", () => {
     await expect(f.ptv2.connect(f.dt).recallItem(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
       "Not allowed"
-    )).to.be.revertedWith("V2: only the pallet manufacturer");
+    )).to.be.revertedWith("V2: already owned by caller");
+  });
+
+  it("outsider cannot recall", async () => {
+    const f = await fullChainV2();
+    const pallet = makePallet(f.mfSecret);
+    await commitPallet(f.ptv2, f.mf, pallet);
+
+    const pp = getProof(pallet, pallet.palletId);
+    await transferItem(f.ptv2, f.mf, f.dt, pallet.palletId, pallet.palletId, pp);
+
+    await expect(f.ptv2.connect(f.rt).recallItem(
+      pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
+      "Not allowed"
+    )).to.be.revertedWith("V2: only manufacturer or pallet owner");
   });
 
   it("cannot recall item already owned by manufacturer", async () => {
@@ -976,6 +1020,6 @@ describe("ProductTransferV2 - recallItem (manufacturer force-pull)", () => {
     await expect(f.ptv2.connect(f.mf).recallItem(
       pallet.palletId, pallet.palletId, pp.level, pp.parentId, pp.proof,
       "Already mine"
-    )).to.be.revertedWith("V2: already owned by manufacturer");
+    )).to.be.revertedWith("V2: already owned by caller");
   });
 });

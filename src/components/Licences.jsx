@@ -397,6 +397,10 @@ export function LicenceApply() {
     success: `Withdrew your application to ${x.company}.`, onDone: data.reload,
   })
 
+  const pending = rows.filter(x => x.requested)
+  const available = rows.filter(x => !x.requested)
+  const [selected, setSelected] = useState('')
+
   return (
     <div className="apply-banner card">
       <div className="apply-banner-head">
@@ -407,15 +411,26 @@ export function LicenceApply() {
         </div>
       </div>
       {data.loading ? <Loading>Loading…</Loading> : (
-        <div className="apply-banner-list">
-          {rows.map(x => (
-            <div className="apply-banner-row" key={x.address}>
-              <Entity address={x.address} name={x.company} role={x.role} size={26} />
-              {x.requested
-                ? <div className="row" style={{ gap: 6 }}><Pill tone="amber" dot>Applied</Pill><Button variant="ghost" size="sm" loading={busy === 'withdraw:' + x.address} disabled={!!busy} onClick={() => withdraw(x)}>Withdraw</Button></div>
-                : <Button size="sm" loading={busy === 'apply:' + x.address} disabled={!!busy} onClick={() => apply(x)}>Apply</Button>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {available.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <select className="select" style={{ flex: 1 }} value={selected} onChange={e => setSelected(e.target.value)}>
+                <option value="">Select a {ROLE_LABEL[issuerRole].toLowerCase()}...</option>
+                {available.map(x => <option key={x.address} value={x.address}>{x.company} ({short(x.address)})</option>)}
+              </select>
+              <Button size="sm" disabled={!selected || !!busy} loading={busy === 'apply:' + selected} onClick={() => { const x = available.find(r => r.address === selected); if (x) apply(x).then(() => setSelected('')) }}>Apply</Button>
+            </div>
+          )}
+          {pending.map(x => (
+            <div key={x.address} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+              <div className="row" style={{ gap: 8 }}>
+                <Entity address={x.address} name={x.company} role={x.role} size={26} />
+                <Pill tone="amber" dot>Applied</Pill>
+              </div>
+              <Button variant="ghost" size="sm" loading={busy === 'withdraw:' + x.address} disabled={!!busy} onClick={() => withdraw(x)}>Withdraw</Button>
             </div>
           ))}
+          {!available.length && !pending.length && <p className="muted small">No {ROLE_LABEL[issuerRole].toLowerCase()}s available to apply to.</p>}
         </div>
       )}
     </div>

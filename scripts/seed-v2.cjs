@@ -161,14 +161,34 @@ async function main() {
 
   let serial = 1000;
 
+  const CERTS = ["USDA Inspected", "Certified Angus", "Non-GMO", "Grass Fed"];
+  const STORAGE = ["Keep refrigerated at 32-40F", "Keep frozen below 0F", "Refrigerate at 34-38F"];
+
+  function productDetails(name) {
+    const days = 30 + Math.floor(Math.random() * 150);
+    const exp = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+    const certs = CERTS.slice(0, 1 + Math.floor(Math.random() * 3)).join(", ");
+    const store = STORAGE[Math.floor(Math.random() * STORAGE.length)];
+    return {
+      publicDetails: { expiryDate: exp, certifications: certs },
+      privateDetails: {
+        ingredients: `${name.split(" - ")[0].replace(/^(Angus|Prime|Heartland|Ozark|Show-Me)\s*/i, "")} beef, salt, natural flavoring`,
+        storageTemp: store,
+        nutrition: { servingSize: "4 oz (113g)", calories: 250, protein: 26, fat: 16, carbs: 0, sodium: 70, fiber: 0, sugar: 0, cholesterol: 80 },
+      },
+    };
+  }
+
   async function commit(mfIdx, name, batch, structure = { numCases: 3, numBoxes: 2, numUnits: 5 }) {
     serial++;
     const pallet = buildPallet(secrets[mfIdx], serial, structure, name, batch);
 
-    // Upload tree to IPFS so verify page works
+    // Upload tree + public details to IPFS (plain JSON) so verify page works
     let ipfsCID = "";
     try {
       const record = serializeForIPFS(pallet);
+      const pd = productDetails(name);
+      record.publicDetails = pd.publicDetails;
       ipfsCID = await uploadPlainToIPFS(mfW[mfIdx], record);
       console.log(`    IPFS: ${ipfsCID}`);
     } catch (e) {

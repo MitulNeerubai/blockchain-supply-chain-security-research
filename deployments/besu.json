@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-21T22:23:42.968Z",
-  "deployBlock": 9127865,
+  "deployedAt": "2026-12-21T23:16:57.904Z",
+  "deployBlock": 9129462,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x07401812e6d8D249DCEdB404f44AdF89823D6aBd",
+      "address": "0xb645998254b5aD8bCce259E0a416FebD8eaCb5F2",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xf8cF82554e597ab236816dfBAFaE815B9a623145",
+      "address": "0x3F84F4f294B2fE7ddDA50B3F170Da484B76B91B4",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x5762435FfBFBd60A65E9570e0182740255dc52e7",
+      "address": "0xCC2Ef2BBe8602f0230479f12A9fB48ff238Cbb88",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xE5Be4D9c0b0f03821cb11A76638AfBB8ca430954",
+      "address": "0x7e073d4b9B9dd7fF625Ea3d3Df064e9b2FAdc608",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x4fD62576172D7Ae63f5E21675f65aFb07f57c714",
+      "address": "0xE4b24e86DfAE1081dA4D1f58A08418502b31024e",
       "abi": [
         {
           "inputs": [
@@ -3623,7 +3623,7 @@
     },
     "ptv2": {
       "name": "ProductTransferV2",
-      "address": "0xdf85164e697Aea06dfC740Db2a611660df15469d",
+      "address": "0xBce7Db899C6FDBE94232159dACbb25A1a6CE4620",
       "abi": [
         {
           "inputs": [
@@ -4982,7 +4982,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0x60B731D2a35e11Fb4AbE4941eD5A6a3CB509Fd9D",
+      "address": "0x35b1d88B7d5FA6F685e5b53b947f9A542B34472B",
       "abi": [
         {
           "anonymous": false,

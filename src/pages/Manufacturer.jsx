@@ -39,7 +39,7 @@ export default function Manufacturer() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
-        { id: 'products', label: 'Products', icon: '📦' },
+        { id: 'products', label: 'Products', icon: '📦', badge: returnBadge },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 

@@ -14,9 +14,41 @@ const { ethers } = hre;
 const dep = require("../src/deployment.json");
 const keys = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "demo-wallets.json"), "utf8"));
 const {
-  buildPallet, getProof, getMultiProof, generateMfSecret,
+  buildPallet, getProof, getMultiProof, generateMfSecret, serializeForIPFS,
   LEVEL_PALLET, LEVEL_CASE, LEVEL_BOX, LEVEL_UNIT,
 } = require("./merkle-utils.cjs");
+
+const IPFS_UPLOAD_URL = "https://blockchain.didlab.org/api/ipfs/add";
+
+function sha256hex(buf) {
+  return require("crypto").createHash("sha256").update(buf).digest("hex");
+}
+
+async function uploadPlainToIPFS(wallet, jsonObj) {
+  const payload = Buffer.from(JSON.stringify(jsonObj));
+  const sha = sha256hex(payload);
+  const address = ethers.getAddress(wallet.address);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const msg = `Authorize DIDLab IPFS publish\nAddress:${address}\nTimestamp:${timestamp}\nSHA256:${sha}\nSize:${payload.length}`;
+  const signature = await wallet.signMessage(msg);
+
+  const form = new FormData();
+  form.append("file", new Blob([payload], { type: "application/octet-stream" }), `pallet-${Date.now()}.json`);
+  form.append("pin", "true");
+  form.append("wrapWithDirectory", "false");
+  form.append("address", address);
+  form.append("timestamp", String(timestamp));
+  form.append("signature", signature);
+  form.append("sha256", sha);
+  form.append("sizeBytes", String(payload.length));
+
+  const res = await fetch(IPFS_UPLOAD_URL, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`IPFS upload failed (${res.status}): ${await res.text()}`);
+  const data = await res.json();
+  const cid = data.cid || data.Hash || data.hash || data.CID;
+  if (!cid) throw new Error("IPFS upload returned no CID: " + JSON.stringify(data));
+  return cid;
+}
 
 async function main() {
   const NET = hre.network.name;
@@ -132,10 +164,21 @@ async function main() {
   async function commit(mfIdx, name, batch, structure = { numCases: 3, numBoxes: 2, numUnits: 5 }) {
     serial++;
     const pallet = buildPallet(secrets[mfIdx], serial, structure, name, batch);
+
+    // Upload tree to IPFS so verify page works
+    let ipfsCID = "";
+    try {
+      const record = serializeForIPFS(pallet);
+      ipfsCID = await uploadPlainToIPFS(mfW[mfIdx], record);
+      console.log(`    IPFS: ${ipfsCID}`);
+    } catch (e) {
+      console.warn(`    IPFS upload failed (pallet will work but verify won't): ${e.message}`);
+    }
+
     const tx = await ptv2.connect(mfW[mfIdx]).commitPallet(
       pallet.palletId, pallet.merkleRoot,
       pallet.numCases, pallet.numBoxes, pallet.numUnits,
-      pallet.productName, pallet.batchNumber, ""
+      pallet.productName, pallet.batchNumber, ipfsCID
     );
     await tx.wait();
 

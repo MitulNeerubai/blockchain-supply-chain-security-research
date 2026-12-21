@@ -488,6 +488,21 @@ function normPallet(p) {
   }
 }
 
+function CopyId({ id }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="muted small" style={{ wordBreak: 'break-all', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+      {short(id)}
+      <button onClick={() => { navigator.clipboard.writeText(id); setCopied(true); setTimeout(() => setCopied(false), 1500) }}
+        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex' }} title="Copy full ID">
+        {copied
+          ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>}
+      </button>
+    </div>
+  )
+}
+
 function PalletQRModal({ pallet, onClose }) {
   const [qrs, setQrs] = useState([])
   const [level, setLevel] = useState('units')
@@ -523,10 +538,7 @@ function PalletQRModal({ pallet, onClose }) {
           <div key={q.id} style={{ textAlign: 'center', padding: 8, border: '1px solid var(--border)', borderRadius: 8 }}>
             <img src={q.dataUrl} alt={q.label} style={{ width: 160, height: 160 }} />
             <div className="small"><b>{q.label}</b></div>
-            <div className="muted small" style={{ wordBreak: 'break-all', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-              {short(q.id)}
-              <button onClick={() => { navigator.clipboard.writeText(q.id); }} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--muted)', padding: 0 }} title="Copy full ID">📋</button>
-            </div>
+            <CopyId id={q.id} />
           </div>
         ))}
       </div>

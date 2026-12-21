@@ -105,7 +105,7 @@ export default function Retailer() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪' },
         { id: 'products', label: 'Products', icon: '🛒', badge: inCount },
-        { id: 'email', label: 'Notifications', icon: '📧', badge: recalls.count || 0 },
+        { id: 'email', label: 'Notifications', icon: '📧', badge: recalls.count },
       ]} />
 
       {tab === 'products' && (
@@ -132,7 +132,7 @@ export default function Retailer() {
           <LicenceApply />
         </div>
       )}
-      {tab === 'email' && <NotificationsPanel address={s.address} signer={s.signer} />}
+      {tab === 'email' && <NotificationsPanel address={s.address} signer={s.signer} onBadgeChange={recalls.reload} />}
     </DashFrame>
   )
 }

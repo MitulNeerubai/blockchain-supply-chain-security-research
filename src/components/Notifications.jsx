@@ -1,21 +1,28 @@
 import { useEffect, useState, useCallback } from 'react'
-import { ethers } from 'ethers'
 import { reader, readProvider } from '../lib/chain'
 import { useDirectory, useLoad } from '../lib/app'
 import { short } from '../lib/format'
 import { Alert, Button, Card, CopyButton, Empty, Loading } from './ui'
 import { EmailSettings } from './EmailSettings'
 
-const SEEN_KEY = addr => `tts:recall-seen:${addr.toLowerCase()}`
+const READ_KEY = addr => `tts:recall-read:${addr.toLowerCase()}`
 
-function getSeenBlock(addr) {
-  try { return Number(localStorage.getItem(SEEN_KEY(addr))) || 0 } catch { return 0 }
+function getReadSet(addr) {
+  try { return new Set(JSON.parse(localStorage.getItem(READ_KEY(addr)) || '[]')) } catch { return new Set() }
 }
-function setSeenBlock(addr, block) {
-  try { localStorage.setItem(SEEN_KEY(addr), String(block)) } catch {}
+function markRead(addr, key) {
+  const set = getReadSet(addr)
+  set.add(key)
+  try { localStorage.setItem(READ_KEY(addr), JSON.stringify([...set])) } catch {}
 }
+function markAllRead(addr, keys) {
+  const set = getReadSet(addr)
+  for (const k of keys) set.add(k)
+  try { localStorage.setItem(READ_KEY(addr), JSON.stringify([...set])) } catch {}
+}
+function evKey(ev) { return `${ev.itemId}-${ev.block}` }
 
-const CHUNK = 4000
+const RANGE = 4000
 
 async function queryRecallLogs() {
   const ptv2 = reader().ptv2
@@ -24,19 +31,12 @@ async function queryRecallLogs() {
   const provider = readProvider()
   const addr = await ptv2.getAddress()
   const latest = await provider.getBlockNumber()
-  const all = []
-  for (let to = latest; to >= 0; to -= CHUNK) {
-    const from = Math.max(0, to - CHUNK + 1)
-    try {
-      const logs = await provider.getLogs({ address: addr, topics: [topic], fromBlock: from, toBlock: to })
-      for (const log of logs) {
-        const parsed = iface.parseLog({ topics: log.topics, data: log.data })
-        all.push({ blockNumber: log.blockNumber, args: parsed.args })
-      }
-    } catch { break }
-    if (from === 0) break
-  }
-  return all
+  const from = Math.max(0, latest - RANGE)
+  const logs = await provider.getLogs({ address: addr, topics: [topic], fromBlock: from, toBlock: latest })
+  return logs.map(log => {
+    const parsed = iface.parseLog({ topics: log.topics, data: log.data })
+    return { blockNumber: log.blockNumber, args: parsed.args }
+  })
 }
 
 async function loadRecallEvents(address) {
@@ -77,13 +77,15 @@ export function useRecallCount(address) {
     if (!address) return
     try {
       const addr = address.toLowerCase()
-      const seenBlock = getSeenBlock(address)
-      const recalled = await queryRecallLogs().catch(e => { console.error('Recall count query failed:', e); return [] })
+      const readSet = getReadSet(address)
+      const recalled = await queryRecallLogs().catch(() => [])
       let n = 0
       for (const ev of recalled) {
-        if (ev.blockNumber <= seenBlock) continue
         const evFrom = ev.args.from || ev.args[3]
-        if (evFrom?.toLowerCase() === addr) n++
+        if (evFrom?.toLowerCase() !== addr) continue
+        const itemId = ev.args.itemId || ev.args[1]
+        const key = `${itemId}-${ev.blockNumber}`
+        if (!readSet.has(key)) n++
       }
       setCount(n)
     } catch {}
@@ -94,7 +96,7 @@ export function useRecallCount(address) {
 
 const LEVEL = ['Pallet', 'Case', 'Box', 'Unit']
 
-function RecallCard({ ev, d, isNew }) {
+function RecallCard({ ev, d, isNew, onMarkRead }) {
   const level = LEVEL[ev.level] || 'Item'
   return (
     <div style={{
@@ -123,43 +125,58 @@ function RecallCard({ ev, d, isNew }) {
             Reason: {ev.reason}
           </div>
         )}
-        <div className="muted" style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6, fontSize: 12 }}>
-          ID: {short(ev.itemId)} <CopyButton text={ev.itemId} label="Copy ID" />
-          <span style={{ marginLeft: 8 }}>Block #{ev.block}</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+          <div className="muted" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+            ID: {short(ev.itemId)} <CopyButton text={ev.itemId} label="Copy ID" />
+            <span style={{ marginLeft: 8 }}>Block #{ev.block}</span>
+          </div>
+          {isNew && <button onClick={onMarkRead} style={{
+            background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '2px 10px',
+            fontSize: 12, cursor: 'pointer', color: 'var(--text-2)',
+          }}>Mark as read</button>}
         </div>
       </div>
     </div>
   )
 }
 
-export function NotificationsPanel({ address, signer }) {
+export function NotificationsPanel({ address, signer, onBadgeChange }) {
   const d = useDirectory()
   const events = useLoad(() => loadRecallEvents(address), [address])
-  const seenBlock = getSeenBlock(address)
-
-  useEffect(() => {
-    if (events.data?.length) {
-      const maxBlock = Math.max(...events.data.map(e => e.block))
-      setSeenBlock(address, maxBlock)
-    }
-  }, [events.data, address])
+  const [readSet, setReadSet] = useState(() => getReadSet(address))
 
   const recalls = events.data || []
+  const unreadCount = recalls.filter(ev => !readSet.has(evKey(ev))).length
+
+  function handleMarkRead(ev) {
+    markRead(address, evKey(ev))
+    setReadSet(getReadSet(address))
+    onBadgeChange?.()
+  }
+
+  function handleMarkAllRead() {
+    markAllRead(address, recalls.map(evKey))
+    setReadSet(getReadSet(address))
+    onBadgeChange?.()
+  }
 
   return (
     <div className="stack">
       <Card
         title={`Recall alerts${recalls.length ? ` (${recalls.length})` : ''}`}
         subtitle="Products that were force recalled from your inventory by the manufacturer."
-        actions={<Button variant="ghost" size="sm" onClick={events.reload}>Refresh</Button>}
+        actions={<div className="row" style={{ gap: 6 }}>
+          {unreadCount > 0 && <Button variant="ghost" size="sm" onClick={handleMarkAllRead}>Mark all read</Button>}
+          <Button variant="ghost" size="sm" onClick={events.reload}>Refresh</Button>
+        </div>}
       >
         {events.loading ? <Loading /> : events.error ? <Alert type="error">{String(events.error)}</Alert>
           : !recalls.length ? (
             <Empty icon="✅" title="No recalls">
               You have no recall alerts. If a manufacturer force recalls a product from your inventory, it will appear here.
             </Empty>
-          ) : recalls.map((ev, i) => (
-            <RecallCard key={`${ev.itemId}-${ev.block}`} ev={ev} d={d} isNew={ev.block > seenBlock} />
+          ) : recalls.map(ev => (
+            <RecallCard key={evKey(ev)} ev={ev} d={d} isNew={!readSet.has(evKey(ev))} onMarkRead={() => handleMarkRead(ev)} />
           ))}
       </Card>
 

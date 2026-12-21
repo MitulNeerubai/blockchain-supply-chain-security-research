@@ -290,6 +290,20 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
       p.returnFrom = pendingReturn.from !== ethers.ZeroAddress ? pendingReturn.from : null
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       p.expiryDate = tree?.productDetails?.expiryDate || null
+
+      const isMe = p.holder?.toLowerCase() === address.toLowerCase()
+      if (!isMe && tree?.cases?.length) {
+        const caseOwners = await Promise.all(tree.cases.map(c => reader().ptv2.getItemOwner(c.id)))
+        const dist = {}
+        caseOwners.forEach(o => {
+          if (o !== ethers.ZeroAddress && o.toLowerCase() !== address.toLowerCase()) {
+            const k = o.toLowerCase()
+            dist[k] = (dist[k] || 0) + 1
+          }
+        })
+        p.caseDistribution = dist
+      }
+
       result.push(p)
     }
     return result
@@ -400,22 +414,23 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         const pendingIsMe = p.pendingTo?.toLowerCase() === address.toLowerCase()
         const pendingOut = p.pendingTo && p.pendingTo !== ethers.ZeroAddress && !pendingIsMe
 
-        let statusLabel, statusColor
+        const statusBadges = []
         if (p.hasPendingReturn) {
-          statusLabel = `Return pending from ${d.name(p.returnFrom)}`
-          statusColor = '#f59e0b'
+          statusBadges.push({ label: `Return pending from ${d.name(p.returnFrom)}`, color: '#f59e0b' })
         } else if (p.status === 1 && p.pendingTo !== ethers.ZeroAddress) {
-          statusLabel = pendingIsMe ? 'Incoming' : `In Transit to ${d.name(p.pendingTo)}`
-          statusColor = '#f59e0b'
+          statusBadges.push({ label: pendingIsMe ? 'Incoming' : `In Transit to ${d.name(p.pendingTo)}`, color: '#f59e0b' })
         } else if (p.status === 3) {
-          statusLabel = 'Sold'
-          statusColor = '#3b82f6'
+          statusBadges.push({ label: 'Sold', color: '#3b82f6' })
         } else if (isMe) {
-          statusLabel = 'With you'
-          statusColor = '#10b981'
+          statusBadges.push({ label: 'With you', color: '#10b981' })
         } else {
-          statusLabel = `At ${d.name(p.holder)}`
-          statusColor = '#6b7280'
+          statusBadges.push({ label: d.name(p.holder), color: '#6b7280' })
+        }
+        if (p.caseDistribution) {
+          const entries = Object.entries(p.caseDistribution).filter(([addr]) => addr !== p.holder?.toLowerCase())
+          for (const [addr, count] of entries) {
+            statusBadges.push({ label: `${d.name(addr)} (${count} case${count > 1 ? 's' : ''})`, color: '#8b5cf6' })
+          }
         }
 
         return (
@@ -429,7 +444,9 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                 </div>
                 <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(p.palletId)} <CopyButton text={p.palletId} label="Copy pallet ID" /></div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-                  <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: statusColor }}>{statusLabel}</span>
+                  {statusBadges.map((b, i) => (
+                    <span key={i} style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: b.color }}>{b.label}</span>
+                  ))}
                   {p.expiryDate && (
                     <span style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, color: '#fff', background: isExpired ? '#ef4444' : daysLeft <= 7 ? '#f59e0b' : '#10b981' }}>
                       {isExpired ? `Expired (${p.expiryDate})` : `Expires ${p.expiryDate}${daysLeft <= 7 ? ` (${daysLeft}d left)` : ''}`}
@@ -440,7 +457,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
               <div className="row" style={{ gap: 6 }}>
                 <VerifyChainButton palletId={p.palletId} productName={p.productName} />
                 <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-                {!p.hasPendingReturn && (!isMe || pendingOut) && <RecallButton palletId={p.palletId} itemId={p.palletId} productName={p.productName} currentOwner={!isMe ? p.holder : p.pendingTo} pendingTransfer={isMe && pendingOut} onDone={() => { pallets.reload(); onRefresh?.() }} />}
+                {!p.hasPendingReturn && (!isMe || pendingOut) && <MfCascadeRecall pallet={p} address={address} d={d} signer={s.signer} writer={s.write} onDone={() => { pallets.reload(); onRefresh?.() }} pendingTransfer={isMe && pendingOut} />}
                 <Button size="sm" onClick={() => { const tree = loadPalletTree(p.palletId); if (tree) setQrPallet(tree); else alert('Tree data not found locally.') }}>QR Labels</Button>
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
@@ -472,6 +489,125 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         </Modal>
       )}
     </Card>
+  )
+}
+
+function MfCascadeRecall({ pallet, address, d, signer, writer, onDone, pendingTransfer }) {
+  const { run, busy } = useTx()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [items, setItems] = useState(null)
+  const [recalling, setRecalling] = useState(false)
+  const [progress, setProgress] = useState('')
+  const toast = useToast()
+
+  async function loadItems() {
+    setOpen(true)
+    if (pendingTransfer) { setItems([]); return }
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, signer)
+    if (!tree?.cases?.length) { setItems([]); return }
+    const cases = tree.cases
+    const owners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+    const toRecall = cases.map((c, i) => ({
+      id: c.id, idx: i + 1, owner: owners[i],
+      needsRecall: owners[i] !== ethers.ZeroAddress && owners[i].toLowerCase() !== address.toLowerCase(),
+    })).filter(c => c.needsRecall)
+    setItems(toRecall)
+  }
+
+  async function doCascadeRecall() {
+    if (!pendingTransfer && !reason.trim()) return
+    setRecalling(true)
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, signer)
+
+    if (items?.length) {
+      for (let i = 0; i < items.length; i++) {
+        const c = items[i]
+        setProgress(`Recalling case ${i + 1} of ${items.length} from ${d.name(c.owner)}...`)
+        try {
+          const proof = getProof(tree, c.id)
+          await writer.ptv2.recallItem(pallet.palletId, c.id, proof.level, proof.parentId, proof.proof, reason.trim())
+        } catch (e) { console.error('Case recall failed', c.id, e) }
+      }
+    }
+
+    if (pendingTransfer) {
+      setProgress('Cancelling transfer...')
+      try { await writer.ptv2.cancelTransfer(pallet.palletId) } catch (e) { console.error('Cancel failed', e) }
+    } else {
+      const palletOwner = await reader().ptv2.getItemOwner(pallet.palletId)
+      if (palletOwner !== ethers.ZeroAddress && palletOwner.toLowerCase() !== address.toLowerCase()) {
+        setProgress('Recalling pallet...')
+        try {
+          const proof = getProof(tree, pallet.palletId)
+          await writer.ptv2.recallItem(pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, reason.trim())
+        } catch (e) { console.error('Pallet recall failed', e) }
+      }
+    }
+
+    setRecalling(false)
+    setProgress('')
+    setOpen(false)
+    setReason('')
+    toast.show({ type: 'success', text: 'Recall complete.' })
+    onDone?.()
+  }
+
+  const totalItems = (items?.length || 0) + 1
+
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={loadItems}>Recall</Button>
+      {open && (
+        <Modal title={pendingTransfer ? `Cancel Transfer - ${pallet.productName}` : `Recall - ${pallet.productName}`} onClose={() => { if (!recalling) setOpen(false) }} width={500}>
+          <div className="stack" style={{ gap: 12 }}>
+            {pendingTransfer ? (
+              <Alert type="warning">This cancels the pending transfer before it is accepted.</Alert>
+            ) : items === null ? (
+              <Loading />
+            ) : (
+              <>
+                {items.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Items to recall ({items.length} case{items.length > 1 ? 's' : ''} + pallet)</div>
+                    {items.map(c => (
+                      <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+                        <span className="small">Case {c.idx} <span className="muted">{short(c.id)}</span></span>
+                        <span className="muted small">at {d.name(c.owner)}</span>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
+                      <span className="small">Pallet <span className="muted">{short(pallet.palletId)}</span></span>
+                      <span className="muted small">at {d.name(pallet.holder)}</span>
+                    </div>
+                  </div>
+                )}
+                {items.length === 0 && (
+                  <p className="muted small">Only the pallet at {d.name(pallet.holder)} needs to be recalled.</p>
+                )}
+                <Field label="Reason for recall *">
+                  <textarea className="input" rows={3} placeholder="e.g. Safety recall, contamination risk..." value={reason} onChange={e => setReason(e.target.value)} maxLength={200} />
+                </Field>
+                <Alert type="warning">Force recall immediately transfers ownership back to you without the holders' consent.</Alert>
+              </>
+            )}
+            {progress && <p className="muted small">{progress}</p>}
+            <div className="row-between">
+              <Button variant="ghost" disabled={recalling} onClick={() => setOpen(false)}>Cancel</Button>
+              {pendingTransfer ? (
+                <Button loading={recalling} onClick={doCascadeRecall}>Cancel transfer</Button>
+              ) : (
+                <Button disabled={!reason.trim()} loading={recalling} onClick={doCascadeRecall}>
+                  Force recall{items?.length ? ` (${totalItems} items)` : ''}
+                </Button>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 

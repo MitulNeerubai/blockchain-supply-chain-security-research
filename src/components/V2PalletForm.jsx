@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
 import { reader, storeOwnWrappedKey, grantIPFSAccess } from '../lib/chain'
 import { useSession, useTx, useLoad } from '../lib/app'
-import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
+import { buildPallet, generateMfSecret, getMultiProof, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
 import { uploadHybridJSON, uploadPlainJSON } from '../lib/ipfs'
 import { short, errMsg, fmtDate } from '../lib/format'
@@ -339,13 +339,17 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
       if (!isMe && tree?.cases?.length) {
         const caseOwners = await Promise.all(tree.cases.map(c => reader().ptv2.getItemOwner(c.id)))
         const dist = {}
+        let mfOwned = 0
         caseOwners.forEach(o => {
-          if (o !== ethers.ZeroAddress && o.toLowerCase() !== address.toLowerCase()) {
+          if (o.toLowerCase() === address.toLowerCase()) {
+            mfOwned++
+          } else if (o !== ethers.ZeroAddress) {
             const k = o.toLowerCase()
             dist[k] = (dist[k] || 0) + 1
           }
         })
         p.caseDistribution = dist
+        p.mfOwnedCases = mfOwned
       }
 
       result.push(p)
@@ -404,13 +408,58 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
       }
     }
+    const cases = tree.cases || []
+    let ownedCaseIds = []
+    if (cases.length) {
+      const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+      ownedCaseIds = cases.filter((c, i) => caseOwners[i].toLowerCase() === address.toLowerCase()).map(c => c.id)
+    }
     const proof = getProof(tree, pallet.palletId)
     await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: () => { setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n }); pallets.reload(); onRefresh?.() },
+      onDone: async () => {
+        if (ownedCaseIds.length > 0) {
+          const casesToast = toast.show({ type: 'pending', text: `Re-sending ${ownedCaseIds.length} recalled case(s)...`, sticky: true })
+          try {
+            const mp = getMultiProof(tree, ownedCaseIds)
+            const tx = await s.write.ptv2.batchInitiateTransfer(pallet.palletId, mp.items, mp.proof, mp.proofFlags, to)
+            await tx.wait()
+            toast.update(casesToast, { type: 'success', text: `${ownedCaseIds.length} recalled case(s) also transferred.`, sticky: false })
+          } catch (e) {
+            toast.update(casesToast, { type: 'error', text: `Cases could not be transferred: ${errMsg(e)}`, sticky: false })
+          }
+        }
+        setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n })
+        pallets.reload()
+        onRefresh?.()
+      },
+    })
+  }
+
+  async function resendCases(pallet) {
+    const to = pallet.holder
+    if (!to || to === ethers.ZeroAddress) return
+    const p = await reader().ptv2.getPallet(pallet.palletId)
+    const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
+    if (!tree) { alert('Tree data not found.'); return }
+    const cases = tree.cases || []
+    if (!cases.length) return
+    const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
+    const ownedCaseIds = cases.filter((c, i) => caseOwners[i].toLowerCase() === address.toLowerCase()).map(c => c.id)
+    if (!ownedCaseIds.length) { toast.show({ type: 'info', text: 'No recalled cases to re-send.' }); return }
+    const encCid = parseIpfsPointer(p.ipfsCID)?.cid || tree?.encryptedDetails?.cid
+    if (encCid) {
+      try { await grantIPFSAccess(s.signer, encCid, to) } catch {}
+    }
+    const mp = getMultiProof(tree, ownedCaseIds)
+    await run('v2resend:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.batchInitiateTransfer(
+      pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
+    ), {
+      success: `${ownedCaseIds.length} case(s) re-sent to ${d.name(to)}. Waiting for them to accept.`,
+      onDone: () => { pallets.reload(); onRefresh?.() },
     })
   }
 
@@ -546,6 +595,16 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                   {(partners.data || []).map(pr => <option key={pr.holder} value={pr.holder}>{d.name(pr.holder)} ({short(pr.holder)})</option>)}
                 </select>
                 <Button size="sm" variant="primary" disabled={!shipTos[p.palletId] || !!busy} loading={busy === 'v2ship:' + p.palletId.slice(0, 10)} onClick={() => shipPallet(p)}>Ship &rarr;</Button>
+              </div>
+            )}
+            {!isMe && p.mfOwnedCases > 0 && !p.hasPendingReturn && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                <span className="muted small" style={{ flex: 1 }}>
+                  {p.mfOwnedCases} recalled case(s) still with you - re-send to {d.name(p.holder)}
+                </span>
+                <Button size="sm" variant="primary" loading={busy === 'v2resend:' + p.palletId.slice(0, 10)} disabled={!!busy} onClick={() => resendCases(p)}>
+                  Re-send {p.mfOwnedCases} case(s) &rarr;
+                </Button>
               </div>
             )}
           </div>

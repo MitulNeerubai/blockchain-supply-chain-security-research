@@ -122,10 +122,13 @@ export function V2ReturnPanel() {
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) continue
 
-      const [palletOwner, palletPendRet] = await Promise.all([
-        reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash),
-        reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
-      ])
+      let palletOwner, palletPendRet
+      try {
+        [palletOwner, palletPendRet] = await Promise.all([
+          reader().ptv2.resolveOwner(p.palletId, p.palletId, ethers.ZeroHash),
+          reader().ptv2.getPendingReturn(p.palletId).catch(() => ({ from: ethers.ZeroAddress })),
+        ])
+      } catch { continue }
       if (palletOwner.toLowerCase() === s.address.toLowerCase() && palletPendRet.from === ethers.ZeroAddress) {
         items.push({ palletId: p.palletId, itemId: p.palletId, level: 0, productName: p.productName, manufacturer: p.manufacturer, label: 'Pallet' })
         continue
@@ -135,18 +138,18 @@ export function V2ReturnPanel() {
       const cases = tree.cases || []
       const boxes = tree.boxes || []
       const [caseOwners, boxOwners, caseReturns, boxReturns] = await Promise.all([
-        Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId))),
-        Promise.all(boxes.map(b => reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId))),
+        Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId).catch(() => ethers.ZeroAddress))),
+        Promise.all(boxes.map(b => reader().ptv2.resolveOwner(p.palletId, b.id, b.caseId || p.palletId).catch(() => ethers.ZeroAddress))),
         Promise.all(cases.map(c => reader().ptv2.getPendingReturn(c.id).catch(() => ({ from: ethers.ZeroAddress })))),
         Promise.all(boxes.map(b => reader().ptv2.getPendingReturn(b.id).catch(() => ({ from: ethers.ZeroAddress })))),
       ])
       cases.forEach((c, i) => {
-        if (caseOwners[i].toLowerCase() === s.address.toLowerCase() && caseReturns[i].from === ethers.ZeroAddress) {
+        if (caseOwners[i] !== ethers.ZeroAddress && caseOwners[i].toLowerCase() === s.address.toLowerCase() && caseReturns[i].from === ethers.ZeroAddress) {
           items.push({ palletId: p.palletId, itemId: c.id, level: 1, productName: p.productName, manufacturer: p.manufacturer, label: 'Case' })
         }
       })
       boxes.forEach((b, i) => {
-        if (boxOwners[i].toLowerCase() === s.address.toLowerCase() && boxReturns[i].from === ethers.ZeroAddress) {
+        if (boxOwners[i] !== ethers.ZeroAddress && boxOwners[i].toLowerCase() === s.address.toLowerCase() && boxReturns[i].from === ethers.ZeroAddress) {
           items.push({ palletId: p.palletId, itemId: b.id, level: 2, productName: p.productName, manufacturer: p.manufacturer, label: 'Box' })
         }
       })

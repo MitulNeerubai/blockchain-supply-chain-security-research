@@ -36,6 +36,7 @@ export function V2SellPanel({ onLoaded }) {
           const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
           p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
           p.expiryDate = tree.productDetails?.expiryDate || null
+          p.ownsPallet = true
           owned.push(p)
         }
         return
@@ -43,13 +44,14 @@ export function V2SellPanel({ onLoaded }) {
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       if (!tree) return
       const cases = tree.cases || []
-      const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId)))
+      const checks = await Promise.all(cases.map(c => reader().ptv2.resolveOwner(p.palletId, c.id, p.palletId).catch(() => ethers.ZeroAddress)))
       if (checks.some(o => o.toLowerCase() === s.address.toLowerCase())) {
         const units = tree.units || []
         p.totalUnits = units.length
         const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
         p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
         p.expiryDate = tree.productDetails?.expiryDate || null
+        p.ownsPallet = false
         owned.push(p)
       }
     }))
@@ -86,7 +88,7 @@ export function V2SellPanel({ onLoaded }) {
           <div className="row" style={{ gap: 6 }}>
             <VerifyChainButton palletId={p.palletId} productName={p.productName} />
             <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
-            <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />
+            {p.ownsPallet && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} />}
             <Button size="sm" variant="success" onClick={() => setSellModal(p)}>Sell units</Button>
           </div>
         </div>

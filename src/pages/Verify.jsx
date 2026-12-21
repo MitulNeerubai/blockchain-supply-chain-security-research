@@ -279,7 +279,23 @@ function VerifyV2({ palletId, itemId }) {
         return
       }
 
-      if (tree.productDetails) setDetails(tree.productDetails)
+      // Backward compat: old format has productDetails directly
+      let mergedDetails = tree.productDetails || null
+      // New split format: public details always available
+      if (tree.publicDetails) {
+        mergedDetails = { ...tree.publicDetails }
+        // Try to decrypt private details if wallet connected
+        if (tree.encryptedDetails?.cid && signer) {
+          try {
+            const dek = await loadMyDEK(signer, tree.encryptedDetails.cid)
+            if (dek) {
+              const priv = await fetchHybridDecryptedJSON(dek, tree.encryptedDetails)
+              mergedDetails = { ...mergedDetails, ...priv }
+            }
+          } catch (err) { console.warn('Private details decrypt failed:', err) }
+        }
+      }
+      if (mergedDetails) setDetails(mergedDetails)
 
       const proof = getProof(tree, itemId)
       const r = await reader().ptv2.verifyItem(palletId, itemId, proof.level, proof.parentId, proof.proof)

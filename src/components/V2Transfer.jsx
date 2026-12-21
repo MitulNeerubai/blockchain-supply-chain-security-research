@@ -119,7 +119,7 @@ export function V2TransferPanel({ onLoaded, refreshKey }) {
         }
       }
 
-      p.expiryDate = tree?.productDetails?.expiryDate || null
+      p.expiryDate = tree?.productDetails?.expiryDate || tree?.publicDetails?.expiryDate || null
 
       result.push(p)
     }
@@ -131,11 +131,12 @@ export function V2TransferPanel({ onLoaded, refreshKey }) {
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
     const ptr = parseIpfsPointer(p.ipfsCID)
+    const encCid = ptr?.cid || tree?.encryptedDetails?.cid
     let keyGranted = false
-    if (ptr) {
+    if (encCid) {
       const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
       try {
-        await grantIPFSAccess(s.signer, ptr.cid, to)
+        await grantIPFSAccess(s.signer, encCid, to)
         keyGranted = true
         toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
       } catch (e) {
@@ -147,7 +148,7 @@ export function V2TransferPanel({ onLoaded, refreshKey }) {
       pallet.palletId, mp.items, mp.proof, mp.proofFlags, to
     ), {
       success: `${itemIds.length} case(s) transfer initiated to ${d.name(to)}.`
-        + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
+        + (encCid && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
       onDone: () => pallets.reload(),
     })
   }

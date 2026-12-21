@@ -4,7 +4,7 @@ import { reader, storeOwnWrappedKey, grantIPFSAccess } from '../lib/chain'
 import { useSession, useTx, useLoad } from '../lib/app'
 import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
-import { uploadHybridJSON } from '../lib/ipfs'
+import { uploadHybridJSON, uploadPlainJSON } from '../lib/ipfs'
 import { short, errMsg, fmtDate } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { useActiveLicensees } from './Licences'
@@ -93,20 +93,33 @@ export function V2PalletForm({ onCommitted }) {
         },
       }
 
-      const ipfsData = serializePallet(pallet)
+      const ipfsRecord = serializePallet(pallet)
+      delete ipfsRecord.productDetails
+
+      ipfsRecord.publicDetails = {
+        expiryDate: pallet.productDetails.expiryDate,
+        certifications: pallet.productDetails.certifications,
+      }
+
       let ipfsCID = ''
       let pendingDEK = null
       let pendingCID = null
-      const ipfsToast = toast.show({ type: 'pending', text: 'Encrypting and uploading to IPFS...', sticky: true })
+      const ipfsToast = toast.show({ type: 'pending', text: 'Uploading to IPFS...', sticky: true })
       try {
-        const ref = await uploadHybridJSON(s.signer, ipfsData)
-        const ptrObj = { cid: ref.cid, iv: ref.iv, sha: ref.sha, v: 2 }
-        ipfsCID = JSON.stringify(ptrObj)
-        pendingDEK = ref.dek
-        pendingCID = ref.cid
-        toast.update(ipfsToast, { type: 'success', text: 'Encrypted data stored on IPFS.', sticky: false })
+        const privateDetails = {
+          ingredients: pallet.productDetails.ingredients,
+          storageTemp: pallet.productDetails.storageTemp,
+          nutrition: pallet.productDetails.nutrition,
+        }
+        const privRef = await uploadHybridJSON(s.signer, privateDetails)
+        ipfsRecord.encryptedDetails = { v: 2, cid: privRef.cid, iv: privRef.iv, sha: privRef.sha }
+        pendingDEK = privRef.dek
+        pendingCID = privRef.cid
+
+        ipfsCID = await uploadPlainJSON(s.signer, ipfsRecord)
+        toast.update(ipfsToast, { type: 'success', text: 'Tree on IPFS (public) + details encrypted.', sticky: false })
       } catch (err) {
-        toast.update(ipfsToast, { type: 'error', text: 'IPFS upload failed - committing without encrypted data.', sticky: false })
+        toast.update(ipfsToast, { type: 'error', text: 'IPFS upload failed - committing without IPFS data.', sticky: false })
       }
 
       setBuilding(false)
@@ -115,7 +128,7 @@ export function V2PalletForm({ onCommitted }) {
         pallet.numCases, pallet.numBoxes, pallet.numUnits,
         pallet.productName, pallet.batchNumber, ipfsCID
       ), {
-        success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', encrypted tree on IPFS' : ''}).`,
+        success: `Pallet committed (${totalUnits} units, root on-chain${ipfsCID ? ', tree on IPFS' : ''}).`,
         onDone: async () => {
           const parentItemIds = []
           const parentParentIds = []
@@ -304,7 +317,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
       p.returnDate = pendingReturn.requestedAt ? Number(pendingReturn.requestedAt) : 0
       p.returnLevel = pendingReturn.level != null ? Number(pendingReturn.level) : 0
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
-      p.expiryDate = tree?.productDetails?.expiryDate || null
+      p.expiryDate = tree?.productDetails?.expiryDate || tree?.publicDetails?.expiryDate || null
 
       if (p.holder?.toLowerCase() === address.toLowerCase() && tree?.units?.length) {
         const saleInfos = await Promise.all(tree.units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
@@ -379,11 +392,12 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     const tree = await ensureTree(pallet.palletId, p.ipfsCID, s.signer)
     if (!tree) { alert('Tree data not found on IPFS or locally.'); return }
     const ptr = parseIpfsPointer(p.ipfsCID)
+    const encCid = ptr?.cid || tree?.encryptedDetails?.cid
     let keyGranted = false
-    if (ptr) {
+    if (encCid) {
       const keyToast = toast.show({ type: 'pending', text: 'Sharing decryption key with recipient...', sticky: true })
       try {
-        await grantIPFSAccess(s.signer, ptr.cid, to)
+        await grantIPFSAccess(s.signer, encCid, to)
         keyGranted = true
         toast.update(keyToast, { type: 'success', text: 'Decryption key shared with recipient.', sticky: false })
       } catch (e) {

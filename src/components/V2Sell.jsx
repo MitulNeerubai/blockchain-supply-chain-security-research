@@ -36,7 +36,7 @@ export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
           p.myUnits = units
           const saleInfos = await Promise.all(units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
           p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
-          p.expiryDate = tree.productDetails?.expiryDate || null
+          p.expiryDate = tree.productDetails?.expiryDate || tree.publicDetails?.expiryDate || null
           p.ownsPallet = true
           p.returnTarget = p.manufacturer
           p.returnItemId = p.palletId
@@ -71,7 +71,7 @@ export function V2SellPanel({ onLoaded, refreshKey, onSold }) {
             totalUnits: caseUnits.length,
             myUnits: caseUnits,
             soldCount: saleInfos.filter(info => info && Number(info.count) > 0).length,
-            expiryDate: tree.productDetails?.expiryDate || null,
+            expiryDate: tree.productDetails?.expiryDate || tree.publicDetails?.expiryDate || null,
             ownsPallet: false,
             returnTarget: upstream || palletOwner,
             returnItemId: oc.id,

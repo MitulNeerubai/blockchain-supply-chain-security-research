@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ethers } from 'ethers'
-import { reader } from '../lib/chain'
+import { reader, loadMyDEK } from '../lib/chain'
+import { fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { useDirectory, useSession } from '../lib/app'
 import { short } from '../lib/format'
 import { ensureTree } from './V2Transfer'
@@ -170,7 +171,22 @@ function DetailsView({ details, palletId }) {
 async function loadDetails(palletId, signer) {
   const p = await reader().ptv2.getPallet(palletId)
   const tree = await ensureTree(palletId, p.ipfsCID, signer)
-  return tree?.productDetails || null
+  if (!tree) return null
+  if (tree.productDetails) return tree.productDetails
+  if (tree.publicDetails) {
+    let merged = { ...tree.publicDetails }
+    if (tree.encryptedDetails?.cid && signer) {
+      try {
+        const dek = await loadMyDEK(signer, tree.encryptedDetails.cid)
+        if (dek) {
+          const priv = await fetchHybridDecryptedJSON(dek, tree.encryptedDetails)
+          merged = { ...merged, ...priv }
+        }
+      } catch {}
+    }
+    return Object.keys(merged).length ? merged : null
+  }
+  return null
 }
 
 export function HistoryButton({ palletId, productName }) {

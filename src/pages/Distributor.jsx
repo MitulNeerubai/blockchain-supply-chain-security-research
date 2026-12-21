@@ -90,8 +90,8 @@ export default function Distributor() {
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
             { id: 'pallets', label: 'Your pallets', count: palletCount },
           ]} />
-          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} />}
+          <div style={{ display: productFilter === 'pallets' ? undefined : 'none' }}><V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} /></div>
+          <div style={{ display: productFilter === 'incoming' ? undefined : 'none' }}><V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} /></div>
         </div>
       )}
       {tab === 'licences' && (

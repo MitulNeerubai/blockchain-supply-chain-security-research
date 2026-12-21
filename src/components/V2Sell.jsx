@@ -8,9 +8,9 @@ import { loadPalletTree } from '../lib/v2store'
 import { ensureTree, groupByMf, MfGroup } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, Modal } from './ui'
+import { Alert, Button, Card, Empty, Loading, Modal, SearchBar } from './ui'
 
-export function V2SellPanel({ onLoaded, search }) {
+export function V2SellPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -68,7 +68,8 @@ export function V2SellPanel({ onLoaded, search }) {
     ), { success: 'Unit marked as sold.' })
   }
 
-  const q = (search || '').toLowerCase().trim()
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
   const filtered = pallets.data ? (q ? pallets.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : pallets.data) : null
   const grouped = filtered ? groupByMf(filtered) : null
 
@@ -108,6 +109,7 @@ export function V2SellPanel({ onLoaded, search }) {
     <div className="stack">
       <Card title="Sell products" subtitle="Mark individual units as sold to customers. Duplicate sales are flagged on-chain."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !filtered?.length ? <Empty icon="🏪" title={q ? 'No matching products' : 'No unsold units'}>{q ? 'Try a different search term.' : 'All units have been sold, or no pallet data is available.'}</Empty>
           : grouped?.length ? grouped.map(([addr, items]) => (
@@ -121,7 +123,7 @@ export function V2SellPanel({ onLoaded, search }) {
   )
 }
 
-export function V2SoldPanel({ onLoaded, search }) {
+export function V2SoldPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
 
@@ -148,7 +150,8 @@ export function V2SoldPanel({ onLoaded, search }) {
     return result
   }, [s.address])
 
-  const q = (search || '').toLowerCase().trim()
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
   const filtered = sold.data ? (q ? sold.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : sold.data) : null
   const grouped = filtered ? groupByMf(filtered) : null
 
@@ -183,6 +186,7 @@ export function V2SoldPanel({ onLoaded, search }) {
     <div className="stack">
       <Card title="Sold items" subtitle="Units that have been marked as sold on-chain."
         actions={<Button variant="ghost" size="sm" onClick={sold.reload}>Refresh</Button>}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
         {sold.loading ? <Loading /> : sold.error ? <Alert type="error">{sold.error}</Alert>
           : !filtered?.length ? <Empty icon="✅" title={q ? 'No matching sold items' : 'No sold items yet'}>{q ? 'Try a different search term.' : 'Sold units will appear here after you mark them.'}</Empty>
           : grouped?.length ? grouped.map(([addr, items]) => (

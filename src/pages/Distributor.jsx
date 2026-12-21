@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { loadRequestsFor, reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { SearchBar, Tabs } from '../components/ui'
+import { Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -53,8 +53,6 @@ export default function Distributor() {
   const [tab, setTab] = useState('licences')
   const [productFilter, setProductFilter] = useState('pallets')
   const [palletCount, setPalletCount] = useState(null)
-  const [search, setSearch] = useState('')
-
   const facts = {
     loading: standing.loading || partners.loading,
     licensed: !!standing.data?.ok,
@@ -74,13 +72,12 @@ export default function Distributor() {
 
       {tab === 'products' && (
         <div className="stack">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
             { id: 'pallets', label: 'Your pallets', count: palletCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
           ]} />
-          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} search={search} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload() }} search={search} />}
+          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload() }} />}
         </div>
       )}
       {tab === 'licences' && (

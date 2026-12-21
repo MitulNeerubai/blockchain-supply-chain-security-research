@@ -11,7 +11,7 @@ import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { RecallButton, V2RecallPanel } from './V2Return'
-import { Alert, Button, Card, Empty, Field, Loading, Modal, Stat, useToast } from './ui'
+import { Alert, Button, Card, Empty, Field, Loading, Modal, SearchBar, Stat, useToast } from './ui'
 import QRCode from 'qrcode'
 
 const DEFAULT_FORM = {
@@ -263,7 +263,7 @@ function hidePallet(id) {
   if (!list.includes(id)) { list.push(id); localStorage.setItem(HIDDEN_KEY, JSON.stringify(list)) }
 }
 
-export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, onRefresh, search }) {
+export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, onRefresh }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -295,7 +295,8 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     return result
   }, [address, refreshKey])
 
-  const q = (search || '').toLowerCase().trim()
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
   const visible = pallets.data?.filter(p => !hidden.includes(p.palletId))
   const searched = visible ? (q ? visible.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : visible) : null
   const deletedCount = pallets.data ? pallets.data.filter(p => hidden.includes(p.palletId)).length : 0
@@ -364,6 +365,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
 
   return (
     <Card title="Your pallets" actions={<Button variant="ghost" size="sm" onClick={onRefresh || pallets.reload}>Refresh</Button>}>
+      <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         {filters.map(f => {
           const active = filter === f.id

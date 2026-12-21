@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { loadRequestsFor } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { SearchBar, Stat, Tabs } from '../components/ui'
+import { Stat, Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicencePanel, LicenceStrip, useActiveLicensees, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -20,8 +20,6 @@ export default function Manufacturer() {
   const [palletCount, setPalletCount] = useState(0)
   const [refreshKey, setRefreshKey] = useState(0)
   const refresh = () => setRefreshKey(k => k + 1)
-  const [search, setSearch] = useState('')
-
   const facts = {
     loading: standing.loading || partners.loading,
     licensed: !!standing.data?.ok,
@@ -48,8 +46,7 @@ export default function Manufacturer() {
       {tab === 'products' && (
         <div className="stack">
           <V2PalletForm onCommitted={() => { setPalletCount(c => c + 1); refresh() }} />
-          <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
-          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={refresh} search={search} />
+          <V2PalletList address={s.address} onLoaded={setPalletCount} refreshKey={refreshKey} returnBadge={returnBadge} onRefresh={refresh} />
         </div>
       )}
 

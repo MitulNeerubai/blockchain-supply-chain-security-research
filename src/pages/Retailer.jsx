@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { reader } from '../lib/chain'
 import { useLoad, useSession } from '../lib/app'
-import { SearchBar, Tabs } from '../components/ui'
+import { Tabs } from '../components/ui'
 import { PageHead } from '../components/Layout'
 import { LicenceApply, LicenceBanner, LicenceStrip, useStanding } from '../components/Licences'
 import { EmailSettings } from '../components/EmailSettings'
@@ -53,8 +53,6 @@ export default function Retailer() {
   const [productFilter, setProductFilter] = useState('sell')
   const [sellCount, setSellCount] = useState(null)
   const [soldCount, setSoldCount] = useState(null)
-  const [search, setSearch] = useState('')
-
   const facts = {
     loading: standing.loading,
     licensed: !!standing.data?.ok,
@@ -73,15 +71,14 @@ export default function Retailer() {
 
       {tab === 'products' && (
         <div className="stack">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
             { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
             { id: 'sold', label: 'Sold', count: soldCount },
           ]} />
-          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} search={search} />}
-          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} search={search} />}
-          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} search={search} />}
+          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => pendingIncoming.reload()} />}
+          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} />}
         </div>
       )}
       {tab === 'licences' && (

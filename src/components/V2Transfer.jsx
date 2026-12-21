@@ -10,7 +10,7 @@ import { loadMyDEK } from '../lib/chain'
 import { useActiveLicensees } from './Licences'
 import { VerifyChainButton, ProductDetailsButton } from './V2History'
 import { ReturnButton, RecallButton } from './V2Return'
-import { Alert, Button, Card, Empty, Loading, useToast } from './ui'
+import { Alert, Button, Card, Empty, Loading, SearchBar, useToast } from './ui'
 
 function parseIpfsPointer(ipfsCID) {
   if (!ipfsCID) return null
@@ -52,7 +52,7 @@ export async function ensureTree(palletId, ipfsCID, signer) {
 
 export { parseIpfsPointer }
 
-export function V2TransferPanel({ onLoaded, search }) {
+export function V2TransferPanel({ onLoaded }) {
   const s = useSession()
   const d = useDirectory()
   const partners = useActiveLicensees()
@@ -152,7 +152,8 @@ export function V2TransferPanel({ onLoaded, search }) {
     })
   }
 
-  const q = (search || '').toLowerCase().trim()
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
   const filtered = pallets.data ? (q ? pallets.data.filter(p => p.productName.toLowerCase().includes(q) || p.batchNumber.toLowerCase().includes(q) || p.palletId.toLowerCase().includes(q)) : pallets.data) : null
   const grouped = filtered ? groupByMf(filtered) : null
 
@@ -162,6 +163,7 @@ export function V2TransferPanel({ onLoaded, search }) {
     <div className="stack">
       <Card title="Your pallets" subtitle="Pallets you received from manufacturers. Open a pallet to select cases and send them to a retailer."
         actions={<Button variant="ghost" size="sm" onClick={pallets.reload}>Refresh</Button>}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
         {pallets.loading ? <Loading /> : pallets.error ? <Alert type="error">{pallets.error}</Alert>
           : !filtered?.length ? <Empty icon="📦" title={q ? 'No matching pallets' : 'No pallets yet'}>{q ? 'Try a different search term.' : 'Pallets you receive from manufacturers will appear here after you accept them.'}</Empty>
           : grouped ? grouped.map(([mfAddr, items]) => (
@@ -428,7 +430,7 @@ function StatusBadge({ status, holder, pendingTo, me, d, shippedCases, numCases,
   ))
 }
 
-export function V2IncomingPanel({ onAccepted, search }) {
+export function V2IncomingPanel({ onAccepted }) {
   const s = useSession()
   const d = useDirectory()
   const { run, busy } = useTx()
@@ -472,7 +474,8 @@ export function V2IncomingPanel({ onAccepted, search }) {
     })
   }
 
-  const q = (search || '').toLowerCase().trim()
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
   const allTransfers = incoming.data ? (q ? incoming.data.filter(t => t.productName.toLowerCase().includes(q) || t.batchNumber.toLowerCase().includes(q) || t.itemId.toLowerCase().includes(q)) : incoming.data) : null
   const allReturns = incomingReturns.data ? (q ? incomingReturns.data.filter(r => r.productName.toLowerCase().includes(q) || (r.batchNumber || '').toLowerCase().includes(q) || r.itemId.toLowerCase().includes(q)) : incomingReturns.data) : null
   const grouped = allTransfers ? groupByFrom(allTransfers) : null
@@ -529,6 +532,7 @@ export function V2IncomingPanel({ onAccepted, search }) {
     <div className="stack">
       <Card title="Incoming" subtitle="Shipments and return requests sent to you. Accept to take custody."
         actions={<Button variant="ghost" size="sm" onClick={() => { incoming.reload(); incomingReturns.reload() }}>Refresh</Button>}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product name, batch, or ID..." />
         {isLoading ? <Loading /> : hasError ? <Alert type="error">{incoming.error || incomingReturns.error}</Alert>
           : isEmpty ? <Empty icon="📥" title={q ? 'No matching items' : 'No pending items'}>{q ? 'Try a different search term.' : 'When someone sends you a shipment or return request, it will appear here.'}</Empty>
           : <>

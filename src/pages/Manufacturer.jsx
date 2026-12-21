@@ -39,9 +39,8 @@ export default function Manufacturer() {
       </div>
 
       <Tabs value={tab} onChange={setTab} tabs={[
-        { id: 'licences', label: 'Licences', icon: '🪪' },
+        { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
         { id: 'products', label: 'Products', icon: '📦' },
-        { id: 'partners', label: 'Distributors', icon: '🤝', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -56,9 +55,9 @@ export default function Manufacturer() {
         <div className="stack">
           <LicenceBanner standing={standing} />
           <LicenceApply />
+          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />
         </div>
       )}
-      {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
     </DashFrame>
   )

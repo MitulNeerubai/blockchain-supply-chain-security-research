@@ -63,9 +63,8 @@ export default function Distributor() {
       <LicenceStrip standing={standing} />
 
       <Tabs value={tab} onChange={setTab} tabs={[
-        { id: 'licences', label: 'Licences', icon: '🪪' },
+        { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
         { id: 'products', label: 'Products', icon: '📦', badge: inCount + returnBadge || undefined },
-        { id: 'partners', label: 'Retailers', icon: '🏪', count: partners.data?.length, badge: requests.data?.length || 0 },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -85,9 +84,9 @@ export default function Distributor() {
         <div className="stack">
           <LicenceBanner standing={standing} />
           <LicenceApply />
+          <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />
         </div>
       )}
-      {tab === 'partners' && <LicencePanel standing={standing} onChange={() => { partners.reload(); requests.reload() }} />}
       {tab === 'email' && <EmailSettings address={s.address} signer={s.signer} />}
     </DashFrame>
   )

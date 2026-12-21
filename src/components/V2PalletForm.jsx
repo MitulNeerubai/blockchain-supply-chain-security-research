@@ -513,7 +513,7 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                 </div>
               </div>
             )}
-            {isMe && p.status !== 1 && !p.hasPendingReturn && (
+            {isMe && p.status !== 1 && !p.hasPendingReturn && !hidden.includes(p.palletId) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
                 <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>
                   <option value="">Ship to distributor...</option>

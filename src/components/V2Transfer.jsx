@@ -3,7 +3,7 @@ import { ethers } from 'ethers'
 import { reader, grantIPFSAccess } from '../lib/chain'
 import { useDirectory, useLoad, useSession, useTx } from '../lib/app'
 import { short, errMsg } from '../lib/format'
-import { getMultiProof, deserializePallet } from '../lib/merkle'
+import { getMultiProof, getProof, deserializePallet } from '../lib/merkle'
 import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { fetchPlainJSON, fetchHybridDecryptedJSON } from '../lib/ipfs'
 import { loadMyDEK } from '../lib/chain'
@@ -203,11 +203,15 @@ export function MfGroup({ address, d, children, count }) {
 }
 
 function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
+  const { run: runRecall, busy: recallBusy } = useTx()
   const [open, setOpen] = useState(false)
   const [recallMode, setRecallMode] = useState(false)
   const [selectedItems, setSelectedItems] = useState([])
   const [availableCases, setAvailableCases] = useState(null)
   const [deliveredCases, setDeliveredCases] = useState(null)
+  const [caseRefresh, setCaseRefresh] = useState(0)
+  const [recallAllReason, setRecallAllReason] = useState('')
+  const [recallingAll, setRecallingAll] = useState(false)
   const [to, setTo] = useState('')
 
   const isExpired = p.expiryDate && new Date(p.expiryDate) < new Date()
@@ -239,7 +243,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
       setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
       setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
     })()
-  }, [open, recallMode, p.palletId])
+  }, [open, recallMode, p.palletId, caseRefresh])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
@@ -249,6 +253,28 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
     onTransfer(p, selectedItems, to)
     setSelectedItems([])
     setOpen(false)
+  }
+
+  async function handleRecallAll() {
+    if (!deliveredCases?.length) return
+    const hasDelivered = deliveredCases.some(c => !c.pendingOut)
+    if (hasDelivered && !recallAllReason.trim()) return
+    setRecallingAll(true)
+    const tree = loadPalletTree(p.palletId)
+    for (const c of deliveredCases) {
+      try {
+        if (c.pendingOut) {
+          await s.write.ptv2.cancelTransfer(c.id)
+        } else {
+          const proof = getProof(tree, c.id)
+          await s.write.ptv2.recallItem(p.palletId, c.id, proof.level, proof.parentId, proof.proof, recallAllReason.trim())
+        }
+      } catch (e) { console.error('Recall failed for', c.id, e) }
+    }
+    setRecallingAll(false)
+    setRecallAllReason('')
+    setCaseRefresh(k => k + 1)
+    onReload()
   }
 
   return (
@@ -341,23 +367,39 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
       {/* Recall mode: show delivered cases with recall buttons */}
       {recallMode && (
         <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '2px solid #ef4444' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: '#ef4444' }}>Recall cases from retailer</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: '#ef4444' }}>Recall cases from retailer</div>
+          </div>
           <p className="muted small" style={{ marginBottom: 8 }}>Recall delivered cases or cancel in-transit transfers.</p>
           {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
             <p className="muted small">No cases to recall.</p>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
-              {deliveredCases.map(c => (
-                <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
-                    <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
-                    <div className="muted" style={{ fontSize: 11 }}>{c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At: ${d.name(c.deliveredTo)}`}</div>
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6, marginBottom: 10 }}>
+                {deliveredCases.map(c => (
+                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                      <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
+                      <div className="muted" style={{ fontSize: 11 }}>{c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At: ${d.name(c.deliveredTo)}`}</div>
+                    </div>
+                    <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={() => { setCaseRefresh(k => k + 1); onReload() }} />
                   </div>
-                  <RecallButton palletId={p.palletId} itemId={c.id} productName={p.productName} currentOwner={c.pendingOut ? c.pendingTo : c.deliveredTo} pendingTransfer={!!c.pendingOut} onDone={onReload} />
+                ))}
+              </div>
+              {deliveredCases.length > 1 && (
+                <div style={{ padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {deliveredCases.some(c => !c.pendingOut) && (
+                      <input className="input" style={{ flex: 1 }} placeholder="Reason for recall (required for delivered cases)..." value={recallAllReason} onChange={e => setRecallAllReason(e.target.value)} maxLength={200} />
+                    )}
+                    <Button size="sm" variant="danger" loading={recallingAll} disabled={deliveredCases.some(c => !c.pendingOut) && !recallAllReason.trim()} onClick={handleRecallAll}>
+                      Recall all ({deliveredCases.length})
+                    </Button>
+                  </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
       )}

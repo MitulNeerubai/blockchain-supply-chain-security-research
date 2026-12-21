@@ -63,7 +63,7 @@ export default function Retailer() {
   const pendingIncoming = usePendingIncomingCount(s.address)
   const inCount = pendingIncoming.data || 0
   const [tab, setTab] = useState('products')
-  const [productFilter, setProductFilter] = useState('sell')
+  const [productFilter, setProductFilter] = useState('incoming')
   const [sellCount, setSellCount] = useState(null)
   const [soldCount, setSoldCount] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)

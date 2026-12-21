@@ -356,23 +356,29 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
     { id: 'stock', label: 'In stock', count: counts.stock },
     { id: 'transit', label: 'In transit', count: counts.transit },
     { id: 'delivered', label: 'At partner', count: counts.delivered },
-    { id: 'returns', label: 'Returns', count: returnBadge },
+    { id: 'returns', label: 'Returns', count: returnBadge, alert: true },
     { id: 'deleted', label: 'Deleted', count: deletedCount },
   ]
 
   return (
     <Card title="Your pallets" actions={<Button variant="ghost" size="sm" onClick={onRefresh || pallets.reload}>Refresh</Button>}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        {filters.map(f => (
-          <button key={f.id} onClick={() => setFilter(f.id === 'deleted' ? 'all' : f.id)} style={{
-            padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
-            fontSize: 13, fontWeight: 500,
-            background: filter === f.id ? 'var(--text)' : 'transparent',
-            color: filter === f.id ? 'var(--bg)' : 'var(--text)',
-          }}>
-            {f.label} ({f.count})
-          </button>
-        ))}
+        {filters.map(f => {
+          const active = filter === f.id
+          const hasAlert = f.alert && f.count > 0
+          return (
+            <button key={f.id} onClick={() => setFilter(f.id === 'deleted' ? 'all' : f.id)} style={{
+              padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
+              fontSize: 13, fontWeight: 500,
+              background: active ? 'var(--text)' : 'transparent',
+              color: active ? 'var(--bg)' : 'var(--text)',
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+            }}>
+              {f.label}{!hasAlert ? ` (${f.count})` : ''}
+              {hasAlert && <span style={{ background: active ? 'var(--bg)' : 'var(--red, #ef4444)', color: active ? 'var(--text)' : '#fff', borderRadius: 999, padding: '0 6px', fontSize: 11, fontWeight: 700, minWidth: 18, textAlign: 'center' }}>{f.count}</span>}
+            </button>
+          )
+        })}
       </div>
       {filter === 'returns' ? (
         <V2RecallPanel />

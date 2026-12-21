@@ -24,16 +24,22 @@ function usePendingIncomingCount(address) {
 function FilterChips({ value, onChange, filters }) {
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-      {filters.map(f => (
-        <button key={f.id} onClick={() => onChange(f.id)} style={{
-          padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
-          fontSize: 13, fontWeight: 500,
-          background: value === f.id ? 'var(--text)' : 'transparent',
-          color: value === f.id ? 'var(--bg)' : 'var(--text)',
-        }}>
-          {f.label}{f.count != null ? ` (${f.count})` : ''}
-        </button>
-      ))}
+      {filters.map(f => {
+        const active = value === f.id
+        const hasAlert = f.alert && f.count > 0
+        return (
+          <button key={f.id} onClick={() => onChange(f.id)} style={{
+            padding: '4px 12px', borderRadius: 16, border: '1px solid var(--border)', cursor: 'pointer',
+            fontSize: 13, fontWeight: 500,
+            background: active ? 'var(--text)' : 'transparent',
+            color: active ? 'var(--bg)' : 'var(--text)',
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+          }}>
+            {f.label}{f.count != null && !hasAlert ? ` (${f.count})` : ''}
+            {hasAlert && <span style={{ background: active ? 'var(--bg)' : 'var(--red, #ef4444)', color: active ? 'var(--text)' : '#fff', borderRadius: 999, padding: '0 6px', fontSize: 11, fontWeight: 700, minWidth: 18, textAlign: 'center' }}>{f.count}</span>}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -64,7 +70,7 @@ export default function Distributor() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'licences', label: 'Licences', icon: '🪪', badge: requests.data?.length || 0 },
-        { id: 'products', label: 'Products', icon: '📦', badge: inCount + returnBadge || undefined },
+        { id: 'products', label: 'Products', icon: '📦' },
         { id: 'email', label: 'Notifications', icon: '📧' },
       ]} />
 
@@ -72,8 +78,8 @@ export default function Distributor() {
         <div className="stack">
           <FilterChips value={productFilter} onChange={setProductFilter} filters={[
             { id: 'pallets', label: 'Your pallets', count: palletCount },
-            { id: 'incoming', label: 'Incoming', count: inCount },
-            { id: 'returns', label: 'Returns', count: returnBadge },
+            { id: 'incoming', label: 'Incoming', count: inCount, alert: true },
+            { id: 'returns', label: 'Returns', count: returnBadge, alert: true },
           ]} />
           {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} />}
           {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload() }} />}

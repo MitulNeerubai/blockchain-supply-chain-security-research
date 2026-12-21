@@ -294,6 +294,22 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       p.expiryDate = tree?.productDetails?.expiryDate || null
 
+      if (p.holder?.toLowerCase() === address.toLowerCase() && tree?.units?.length) {
+        const saleInfos = await Promise.all(tree.units.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+        const sold = []
+        saleInfos.forEach((info, i) => {
+          if (info && Number(info.count) > 0) {
+            const unit = tree.units[i]
+            const cs = tree.cases?.find(c => c.id === unit.caseId)
+            sold.push({ id: unit.id, serial: unit.serial, caseSerial: cs?.serial })
+          }
+        })
+        if (sold.length > 0) {
+          p.soldUnits = sold
+          p.soldUnitsCount = sold.length
+        }
+      }
+
       const isMe = p.holder?.toLowerCase() === address.toLowerCase()
       if (!isMe && tree?.cases?.length) {
         const caseOwners = await Promise.all(tree.cases.map(c => reader().ptv2.getItemOwner(c.id)))
@@ -465,6 +481,19 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
+            {p.soldUnitsCount > 0 && isMe && (
+              <div style={{ marginTop: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)' }}>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#ef4444' }}>
+                  {p.soldUnitsCount} of {p.numUnits} units already sold by downstream - {p.numUnits - p.soldUnitsCount} available
+                </div>
+                {p.soldUnits.map(u => (
+                  <div key={u.id} className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                    Case {u.caseSerial} / Unit {u.serial}: {short(u.id)} <CopyButton text={u.id} label="Copy unit ID" />
+                    <span style={{ display: 'inline-block', padding: '0 6px', borderRadius: 8, fontSize: 10, fontWeight: 600, color: '#fff', background: '#ef4444', marginLeft: 4 }}>Sold</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {p.hasPendingReturn && (
               <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 8, borderLeft: '3px solid var(--warning, #f59e0b)', background: 'rgba(245,158,11,0.04)' }}>
                 <div className="row-between">

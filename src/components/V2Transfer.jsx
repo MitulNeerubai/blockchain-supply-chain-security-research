@@ -223,6 +223,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
     const cases = tree?.cases || []
     if (!cases.length) { setAvailableCases([]); setDeliveredCases([]); return }
     ;(async () => {
+      const allUnits = tree.units || []
       const checks = await Promise.all(cases.map(async (c, i) => {
         const [owner, pt] = await Promise.all([
           reader().ptv2.getItemOwner(c.id),
@@ -236,7 +237,20 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
         const pendingTo = pendingOut ? pt.to : null
         return { ...c, mine, pendingOut, pendingTo, owner, deliveredTo, idx: i + 1 }
       }))
-      setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
+      const available = checks.filter(c => c.mine && !c.pendingOut)
+      for (const c of available) {
+        const caseUnits = allUnits.filter(u => u.caseId === c.id)
+        if (caseUnits.length) {
+          const saleInfos = await Promise.all(caseUnits.map(u => reader().ptv2.getSaleInfo(u.id).catch(() => null)))
+          const sold = []
+          saleInfos.forEach((info, j) => {
+            if (info && Number(info.count) > 0) sold.push({ id: caseUnits[j].id, serial: caseUnits[j].serial })
+          })
+          c.totalUnits = caseUnits.length
+          c.soldUnits = sold
+        }
+      }
+      setAvailableCases(available)
       setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
     })()
   }, [open, p.palletId, caseRefresh])
@@ -332,8 +346,16 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                         }}>
                           <input type="checkbox" checked={checked} onChange={() => toggleItem(c.id)} />
                           <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                            <div style={{ fontWeight: 600, fontSize: 13 }}>
+                              Case {c.idx}
+                              {c.soldUnits?.length > 0 && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#ef4444' }}>{c.soldUnits.length}/{c.totalUnits} sold</span>}
+                            </div>
                             <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(c.id)} <CopyButton text={c.id} label="Copy case ID" /></div>
+                            {c.soldUnits?.length > 0 && c.soldUnits.map(u => (
+                              <div key={u.id} className="muted" style={{ fontSize: 10, display: 'flex', alignItems: 'center', gap: 3, marginTop: 1 }}>
+                                Unit {u.serial}: {short(u.id)} <span style={{ padding: '0 4px', borderRadius: 6, fontSize: 9, fontWeight: 600, color: '#fff', background: '#ef4444' }}>Sold</span>
+                              </div>
+                            ))}
                           </div>
                         </label>
                       )

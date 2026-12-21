@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-21T05:17:41.399Z",
-  "deployBlock": 9097087,
+  "deployedAt": "2026-12-21T22:23:42.968Z",
+  "deployBlock": 9127865,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0xf22E46C2ED15BbcdBF878568d13c595587946b2D",
+      "address": "0x07401812e6d8D249DCEdB404f44AdF89823D6aBd",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xcF82dc4c5da2659c3A5Fc9699D1f4ca9d75C4618",
+      "address": "0xf8cF82554e597ab236816dfBAFaE815B9a623145",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x1c927fcCBC690426653D0E03e502c558b1b69412",
+      "address": "0x5762435FfBFBd60A65E9570e0182740255dc52e7",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xBEb68235662dE0e0bdF7791e8E780D082D26Ce2c",
+      "address": "0xE5Be4D9c0b0f03821cb11A76638AfBB8ca430954",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0xa3c399981dBd0920659Fe7f88ECddcCfaE7dF5bE",
+      "address": "0x4fD62576172D7Ae63f5E21675f65aFb07f57c714",
       "abi": [
         {
           "inputs": [
@@ -3623,7 +3623,7 @@
     },
     "ptv2": {
       "name": "ProductTransferV2",
-      "address": "0x0Bc649F58f7e970480bEEaDDcB7573bFE54f2028",
+      "address": "0xdf85164e697Aea06dfC740Db2a611660df15469d",
       "abi": [
         {
           "inputs": [
@@ -4809,6 +4809,29 @@
               "type": "bytes32"
             },
             {
+              "internalType": "bytes32[]",
+              "name": "itemIds",
+              "type": "bytes32[]"
+            },
+            {
+              "internalType": "bytes32[]",
+              "name": "parentIds",
+              "type": "bytes32[]"
+            }
+          ],
+          "name": "registerItemParents",
+          "outputs": [],
+          "stateMutability": "nonpayable",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "bytes32",
+              "name": "palletId",
+              "type": "bytes32"
+            },
+            {
               "internalType": "bytes32",
               "name": "itemId",
               "type": "bytes32"
@@ -4959,7 +4982,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0xC9ad731Ba94099521504366f82bEba98F96c8F59",
+      "address": "0x60B731D2a35e11Fb4AbE4941eD5A6a3CB509Fd9D",
       "abi": [
         {
           "anonymous": false,

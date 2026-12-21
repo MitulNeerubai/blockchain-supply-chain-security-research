@@ -5,7 +5,7 @@ import { useSession, useTx, useLoad } from '../lib/app'
 import { buildPallet, generateMfSecret, getProof, levelLabel, serializePallet } from '../lib/merkle'
 import { savePalletTree, saveMfSecret, loadMfSecret, loadPalletTree, listStoredPalletIds } from '../lib/v2store'
 import { uploadHybridJSON } from '../lib/ipfs'
-import { short, errMsg } from '../lib/format'
+import { short, errMsg, fmtDate } from '../lib/format'
 import { useDirectory } from '../lib/app'
 import { useActiveLicensees } from './Licences'
 import { ensureTree, parseIpfsPointer } from './V2Transfer'
@@ -288,6 +288,9 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
       p.pendingTo = status.pendingTo
       p.hasPendingReturn = pendingReturn.from !== ethers.ZeroAddress
       p.returnFrom = pendingReturn.from !== ethers.ZeroAddress ? pendingReturn.from : null
+      p.returnReason = pendingReturn.reason || ''
+      p.returnDate = pendingReturn.requestedAt ? Number(pendingReturn.requestedAt) : 0
+      p.returnLevel = pendingReturn.level != null ? Number(pendingReturn.level) : 0
       const tree = await ensureTree(p.palletId, p.ipfsCID, s.signer)
       p.expiryDate = tree?.productDetails?.expiryDate || null
 
@@ -462,6 +465,25 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
                 <Button size="sm" variant="danger" onClick={() => setDeleteTarget(p)}>Delete</Button>
               </div>
             </div>
+            {p.hasPendingReturn && (
+              <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 8, borderLeft: '3px solid var(--warning, #f59e0b)', background: 'rgba(245,158,11,0.04)' }}>
+                <div className="row-between">
+                  <div>
+                    <div className="muted" style={{ fontSize: 13 }}>From: {d.name(p.returnFrom)}{p.returnDate ? ` - ${fmtDate(p.returnDate)}` : ''}</div>
+                    {p.returnReason && <div className="muted" style={{ fontSize: 13 }}>Reason: {p.returnReason}</div>}
+                    <div className="muted" style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>ID: {short(p.palletId)} <CopyButton text={p.palletId} label="Copy ID" /></div>
+                  </div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <VerifyChainButton palletId={p.palletId} productName={p.productName} />
+                    <Button size="sm" loading={busy === 'v2accept:' + p.palletId.slice(0, 10)} onClick={() => {
+                      run('v2accept:' + p.palletId.slice(0, 10), () => s.write.ptv2.acceptReturn(p.palletId), {
+                        success: `Return accepted from ${d.name(p.returnFrom)}.`, onDone: () => { pallets.reload(); onRefresh?.() },
+                      })
+                    }}>Accept return</Button>
+                  </div>
+                </div>
+              </div>
+            )}
             {isMe && p.status !== 1 && !p.hasPendingReturn && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, padding: '10px 0 0', borderTop: '1px solid var(--border)' }}>
                 <select className="select" style={{ flex: 1 }} value={shipTos[p.palletId] || ''} onChange={e => setShipTos(prev => ({ ...prev, [p.palletId]: e.target.value }))}>

@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { reader, readProvider } from '../lib/chain'
 import { useDirectory, useLoad } from '../lib/app'
 import { short } from '../lib/format'
-import { Alert, Button, Card, CopyButton, Empty, Loading } from './ui'
+import { Alert, Button, Card, CopyButton, Empty, Loading, SearchBar } from './ui'
 import { EmailSettings } from './EmailSettings'
 
 const READ_KEY = addr => `tts:recall-read:${addr.toLowerCase()}`
@@ -146,6 +146,14 @@ export function NotificationsPanel({ address, signer, onBadgeChange }) {
   const [readSet, setReadSet] = useState(() => getReadSet(address))
 
   const recalls = events.data || []
+  const [search, setSearch] = useState('')
+  const q = search.toLowerCase().trim()
+  const filtered = q ? recalls.filter(ev =>
+    ev.productName.toLowerCase().includes(q) ||
+    d.name(ev.by).toLowerCase().includes(q) ||
+    (ev.reason || '').toLowerCase().includes(q) ||
+    ev.itemId.toLowerCase().includes(q)
+  ) : recalls
   const unreadCount = recalls.filter(ev => !readSet.has(evKey(ev))).length
 
   function handleMarkRead(ev) {
@@ -170,12 +178,13 @@ export function NotificationsPanel({ address, signer, onBadgeChange }) {
           <Button variant="ghost" size="sm" onClick={events.reload}>Refresh</Button>
         </div>}
       >
+        <SearchBar value={search} onChange={setSearch} placeholder="Search by product, company, reason, or ID..." />
         {events.loading ? <Loading /> : events.error ? <Alert type="error">{String(events.error)}</Alert>
-          : !recalls.length ? (
-            <Empty icon="✅" title="No recalls">
-              You have no recall alerts. If a manufacturer force recalls a product from your inventory, it will appear here.
+          : !filtered.length ? (
+            <Empty icon={q ? '🔍' : '✅'} title={q ? 'No matching recalls' : 'No recalls'}>
+              {q ? 'Try a different search term.' : 'You have no recall alerts. If a manufacturer force recalls a product from your inventory, it will appear here.'}
             </Empty>
-          ) : recalls.map(ev => (
+          ) : filtered.map(ev => (
             <RecallCard key={evKey(ev)} ev={ev} d={d} isNew={!readSet.has(evKey(ev))} onMarkRead={() => handleMarkRead(ev)} />
           ))}
       </Card>

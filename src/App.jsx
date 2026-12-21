@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Component, useEffect, useState } from 'react'
 import { loadIdentity } from './lib/chain'
 import { DirectoryProvider, NetworkProvider, ProfileProvider, SessionProvider, WalletProvider, useDirectory, useNetwork, useRoute, useWallet } from './lib/app'
 import { Alert, Button, Loading, ToastProvider } from './components/ui'
@@ -19,20 +19,37 @@ import Guide from './pages/Guide'
 
 const DASHBOARD = { RootGA, LocalGovt, Manufacturer, Distributor, Retailer }
 
+class ErrorBoundary extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) { return { error } }
+  render() {
+    if (this.state.error) return (
+      <div style={{ padding: 32, fontFamily: 'monospace', maxWidth: 700 }}>
+        <h2 style={{ color: '#ef4444' }}>Something went wrong</h2>
+        <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', background: '#fef2f2', padding: 16, borderRadius: 8 }}>{this.state.error.message}{'\n\n'}{this.state.error.stack}</pre>
+        <button onClick={() => { this.setState({ error: null }); window.location.hash = '#/' }}>Go to home</button>
+      </div>
+    )
+    return this.props.children
+  }
+}
+
 export default function App() {
   return (
-    <ToastProvider>
-      <DirectoryProvider>
-        <NetworkProvider>
-          <WalletProvider>
-            <ProfileProvider render={(addr, close) => <ProfileModal address={addr} onClose={close} />}>
-              <TopBar />
-              <Router />
-            </ProfileProvider>
-          </WalletProvider>
-        </NetworkProvider>
-      </DirectoryProvider>
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <DirectoryProvider>
+          <NetworkProvider>
+            <WalletProvider>
+              <ProfileProvider render={(addr, close) => <ProfileModal address={addr} onClose={close} />}>
+                <TopBar />
+                <Router />
+              </ProfileProvider>
+            </WalletProvider>
+          </NetworkProvider>
+        </DirectoryProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   )
 }
 

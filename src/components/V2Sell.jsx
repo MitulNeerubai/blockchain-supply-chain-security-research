@@ -60,7 +60,8 @@ export function V2SellPanel({ onLoaded, refreshKey }) {
         p.soldCount = saleInfos.filter(info => info && Number(info.count) > 0).length
         p.expiryDate = tree.productDetails?.expiryDate || null
         p.ownsPallet = false
-        p.returnTarget = palletOwner
+        const upstream = checks.find(o => o !== ethers.ZeroAddress && o.toLowerCase() !== s.address.toLowerCase() && o.toLowerCase() !== p.manufacturer.toLowerCase())
+        p.returnTarget = upstream || palletOwner
         p.returnItemId = caseId
         p.returnLevel = 1
         owned.push(p)

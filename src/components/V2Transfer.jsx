@@ -210,6 +210,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   const [availableCases, setAvailableCases] = useState(null)
   const [deliveredCases, setDeliveredCases] = useState(null)
   const [caseRefresh, setCaseRefresh] = useState(0)
+  const [viewShipped, setViewShipped] = useState(false)
   const [recallAllReason, setRecallAllReason] = useState('')
   const [recallingAll, setRecallingAll] = useState(false)
   const [to, setTo] = useState('')
@@ -222,7 +223,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   const hasShippedCases = (p.shippedCases || 0) > 0
 
   useEffect(() => {
-    if (!open && !recallMode) return
+    if (!open && !recallMode && !viewShipped) return
     const tree = loadPalletTree(p.palletId)
     const cases = tree?.cases || []
     if (!cases.length) { setAvailableCases([]); setDeliveredCases([]); return }
@@ -243,7 +244,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
       setAvailableCases(checks.filter(c => c.mine && !c.pendingOut))
       setDeliveredCases(checks.filter(c => c.deliveredTo || c.pendingOut))
     })()
-  }, [open, recallMode, p.palletId, caseRefresh])
+  }, [open, recallMode, viewShipped, p.palletId, caseRefresh])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
   const selectAll = () => { if (availableCases) setSelectedItems(availableCases.map(c => c.id)) }
@@ -303,9 +304,14 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
           <ProductDetailsButton palletId={p.palletId} productName={p.productName} />
           {!isMine && p.status !== 1 && !p.hasPendingReturn && <ReturnButton palletId={p.palletId} itemId={p.palletId} level={0} productName={p.productName} manufacturer={p.manufacturer} onDone={onReload} />}
           {p.isMyPallet && hasShippedCases && !p.hasPendingReturn && (
-            <Button size="sm" variant={recallMode ? 'ghost' : 'danger'} onClick={() => { setRecallMode(!recallMode); setOpen(false) }}>
-              {recallMode ? 'Close' : 'Recall cases'}
-            </Button>
+            <>
+              <Button size="sm" variant={viewShipped ? 'ghost' : 'secondary'} onClick={() => { setViewShipped(!viewShipped); setRecallMode(false); setOpen(false) }}>
+                {viewShipped ? 'Close' : `Shipped (${p.shippedCases})`}
+              </Button>
+              <Button size="sm" variant={recallMode ? 'ghost' : 'danger'} onClick={() => { setRecallMode(!recallMode); setOpen(false); setViewShipped(false) }}>
+                {recallMode ? 'Close' : 'Recall cases'}
+              </Button>
+            </>
           )}
           {canOpen && (
             <Button size="sm" variant={open ? 'ghost' : 'primary'} onClick={() => { setOpen(!open); setSelectedItems([]); setRecallMode(false) }}>
@@ -360,6 +366,34 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                 </div>
               )}
             </>
+          )}
+        </div>
+      )}
+
+      {/* View shipped: show status of each shipped case */}
+      {viewShipped && (
+        <div style={{ marginTop: 12, padding: '12px 0 0', borderTop: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Shipped cases</div>
+          {deliveredCases === null ? <Loading /> : !deliveredCases.length ? (
+            <p className="muted small">No shipped cases found.</p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
+              {deliveredCases.map(c => (
+                <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>Case {c.idx}</div>
+                    <div className="muted" style={{ fontSize: 11 }}>{short(c.id)}</div>
+                  </div>
+                  <span style={{
+                    display: 'inline-block', padding: '2px 8px', borderRadius: 12,
+                    fontSize: 11, fontWeight: 600, color: '#fff',
+                    background: c.pendingOut ? '#f59e0b' : '#3b82f6',
+                  }}>
+                    {c.pendingOut ? `In transit to ${d.name(c.pendingTo)}` : `At ${d.name(c.deliveredTo)}`}
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

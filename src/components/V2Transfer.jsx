@@ -260,10 +260,12 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
     for (const c of deliveredCases) {
       try {
         if (c.pendingOut) {
-          await s.write.ptv2.cancelTransfer(c.id)
+          const tx = await s.write.ptv2.cancelTransfer(c.id)
+          await tx.wait()
         } else {
           const proof = getProof(tree, c.id)
-          await s.write.ptv2.recallItem(p.palletId, c.id, proof.level, proof.parentId, proof.proof, recallAllReason.trim())
+          const tx = await s.write.ptv2.recallItem(p.palletId, c.id, proof.level, proof.parentId, proof.proof, recallAllReason.trim())
+          await tx.wait()
         }
       } catch (e) { console.error('Recall failed for', c.id, e) }
     }

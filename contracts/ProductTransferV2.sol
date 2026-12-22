@@ -59,6 +59,9 @@ contract ProductTransferV2 {
     /// pallet. For the pallet itself, set to the MF at commit time.
     mapping(bytes32 => address) private _owners;
 
+    /// manufacturer => keccak256(batchNumber) => true  (duplicate batch guard)
+    mapping(address => mapping(bytes32 => bool)) private _batchUsed;
+
     /// itemId => palletId (set on first transfer, links item to its pallet)
     mapping(bytes32 => bytes32) private _itemPallet;
 
@@ -196,6 +199,10 @@ contract ProductTransferV2 {
         string calldata productName, string calldata batchNumber,
         string calldata ipfsCID
     ) private {
+        bytes32 bk = keccak256(bytes(batchNumber));
+        require(!_batchUsed[msg.sender][bk], "V2: batch number already used");
+        _batchUsed[msg.sender][bk] = true;
+
         _pallets[palletId] = PalletCommitment({
             palletId:    palletId,
             merkleRoot:  merkleRoot,

@@ -25,7 +25,7 @@ export function getContracts(runner) {
 let _read
 export function readProvider() {
   // cacheTimeout -1: never serve a cached read right after a transaction
-  if (!_read) _read = new ethers.JsonRpcProvider(RPC_URL, CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 })
+  if (!_read) _read = new ethers.JsonRpcProvider(RPC_URL, CHAIN_ID, { staticNetwork: true, cacheTimeout: -1, batchMaxCount: 10 })
   return _read
 }
 export const reader = () => getContracts(readProvider())

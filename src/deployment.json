@@ -3,17 +3,17 @@
   "chainId": 252501,
   "rpcUrl": "https://eth.didlab.org",
   "deployer": "0x71f15B6EC8fea94495B5608D2d48c73C060d488e",
-  "deployedAt": "2026-12-22T01:56:18.114Z",
-  "deployBlock": 9134241,
+  "deployedAt": "2026-12-22T03:16:36.393Z",
+  "deployBlock": 9136654,
   "contracts": {
     "custody": {
       "name": "Custody",
-      "address": "0x5caBcdEFe1eCf075A0F3575403e3ad245774bE6c",
+      "address": "0xF3464bc7e5bA58D3E93DBbFfcEce41e0CBE46829",
       "abi": []
     },
     "audit": {
       "name": "AuditLog",
-      "address": "0xe01F26C984fb78cDd132D06A6D9de2cb6ae06C0e",
+      "address": "0xe7D9FB90bB8Ad77F19ff408A3C2C876B7E7275f2",
       "abi": [
         {
           "inputs": [],
@@ -282,7 +282,7 @@
     },
     "trust": {
       "name": "TrustRegistry",
-      "address": "0x2F5DE88C7BD1aE57BB81cf35B1607f51Ed2bC773",
+      "address": "0xC5891ac96bBaf2A2549D0808D90B98c3e3004DaE",
       "abi": [
         {
           "inputs": [],
@@ -521,7 +521,7 @@
     },
     "did": {
       "name": "DIDRegistry",
-      "address": "0xafb3DB117621B4cBb6512A9EF22572818997FCCe",
+      "address": "0x06891cb0338aD62C21f4E812dc4FD3811388706F",
       "abi": [
         {
           "inputs": [
@@ -1060,7 +1060,7 @@
     },
     "cred": {
       "name": "CredentialRegistry",
-      "address": "0x487eF6E8eb2558Cbfc227790179CDdE1e0D6Ce54",
+      "address": "0xc5D57DCa1D3775364f0c32d740c56A038536c6de",
       "abi": [
         {
           "inputs": [
@@ -3623,7 +3623,7 @@
     },
     "ptv2": {
       "name": "ProductTransferV2",
-      "address": "0x75f4D75BB537321211ff6765971Ee91989F15f3A",
+      "address": "0xB675e892A71889c616a57755FD96ff92e28DE417",
       "abi": [
         {
           "inputs": [
@@ -4002,6 +4002,31 @@
           "inputs": [
             {
               "indexed": true,
+              "internalType": "address",
+              "name": "from",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "address",
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "indexed": true,
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            }
+          ],
+          "name": "Transfer",
+          "type": "event"
+        },
+        {
+          "anonymous": false,
+          "inputs": [
+            {
+              "indexed": true,
               "internalType": "bytes32",
               "name": "palletId",
               "type": "bytes32"
@@ -4164,6 +4189,25 @@
               "internalType": "contract AuditLog",
               "name": "",
               "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            }
+          ],
+          "name": "balanceOf",
+          "outputs": [
+            {
+              "internalType": "uint256",
+              "name": "",
+              "type": "uint256"
             }
           ],
           "stateMutability": "view",
@@ -4764,6 +4808,38 @@
           "type": "function"
         },
         {
+          "inputs": [],
+          "name": "name",
+          "outputs": [
+            {
+              "internalType": "string",
+              "name": "",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "pure",
+          "type": "function"
+        },
+        {
+          "inputs": [
+            {
+              "internalType": "uint256",
+              "name": "tokenId",
+              "type": "uint256"
+            }
+          ],
+          "name": "ownerOf",
+          "outputs": [
+            {
+              "internalType": "address",
+              "name": "",
+              "type": "address"
+            }
+          ],
+          "stateMutability": "view",
+          "type": "function"
+        },
+        {
           "inputs": [
             {
               "internalType": "bytes32",
@@ -4897,6 +4973,38 @@
           "type": "function"
         },
         {
+          "inputs": [
+            {
+              "internalType": "bytes4",
+              "name": "id",
+              "type": "bytes4"
+            }
+          ],
+          "name": "supportsInterface",
+          "outputs": [
+            {
+              "internalType": "bool",
+              "name": "",
+              "type": "bool"
+            }
+          ],
+          "stateMutability": "pure",
+          "type": "function"
+        },
+        {
+          "inputs": [],
+          "name": "symbol",
+          "outputs": [
+            {
+              "internalType": "string",
+              "name": "",
+              "type": "string"
+            }
+          ],
+          "stateMutability": "pure",
+          "type": "function"
+        },
+        {
           "inputs": [],
           "name": "totalPallets",
           "outputs": [
@@ -4982,7 +5090,7 @@
     },
     "ks": {
       "name": "KeyStore",
-      "address": "0x3a0A53BC3Ad7d784CedE1b8fc6c020d1642d2319",
+      "address": "0xb0281969c52b7C37D0232b92113adEd6E8e4030f",
       "abi": [
         {
           "anonymous": false,

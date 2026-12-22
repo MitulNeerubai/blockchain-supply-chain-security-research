@@ -2,7 +2,6 @@
 pragma solidity ^0.8.24;
 
 import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
-import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "./CredentialRegistry.sol";
 import "./DIDRegistry.sol";
 import "./AuditLog.sol";
@@ -10,9 +9,10 @@ import "./AuditLog.sol";
 // ProductTransferV2 - Merkle-commitment supply chain tracking with ERC-721 NFTs.
 // Each pallet is minted as an NFT; sub-items (cases/boxes/units) are tracked via
 // Merkle proofs and custom ownership mappings.
+// Minimal ERC-721 (Transfer events + ownerOf/balanceOf) for explorer visibility.
 // Leaf encoding: (uint8 level, bytes32 id, bytes32 parentId)
 // Off-chain: OZ StandardMerkleTree (double-hashed leaves, sorted-pair hashing)
-contract ProductTransferV2 is ERC721 {
+contract ProductTransferV2 {
     CredentialRegistry public immutable credRegistry;
     DIDRegistry        public immutable didRegistry;
     AuditLog           public immutable auditLog;
@@ -148,9 +148,32 @@ contract ProductTransferV2 is ERC721 {
         address indexed manufacturer, address from, uint8 level, string reason
     );
 
-    constructor(address _credRegistry, address _didRegistry, address _auditLog)
-        ERC721("Supply Chain Product", "SCP")
-    {
+    // ── Minimal ERC-721 (explorer visibility) ─────────────────────────────
+    event Transfer(address indexed from, address indexed to, uint256 indexed tokenId);
+    mapping(uint256 => address) private _nftOwners;
+    mapping(address => uint256) private _nftBalances;
+
+    function name() external pure returns (string memory) { return "Supply Chain Product"; }
+    function symbol() external pure returns (string memory) { return "SCP"; }
+    function balanceOf(address owner) external view returns (uint256) { return _nftBalances[owner]; }
+    function ownerOf(uint256 tokenId) external view returns (address) { return _nftOwners[tokenId]; }
+    function supportsInterface(bytes4 id) external pure returns (bool) {
+        return id == 0x80ac58cd || id == 0x01ffc9a7;
+    }
+
+    function _mintNFT(address to, uint256 tokenId) internal {
+        _nftOwners[tokenId] = to;
+        _nftBalances[to]++;
+        emit Transfer(address(0), to, tokenId);
+    }
+    function _moveNFT(address from, address to, uint256 tokenId) internal {
+        _nftOwners[tokenId] = to;
+        _nftBalances[from]--;
+        _nftBalances[to]++;
+        emit Transfer(from, to, tokenId);
+    }
+
+    constructor(address _credRegistry, address _didRegistry, address _auditLog) {
         credRegistry = CredentialRegistry(_credRegistry);
         didRegistry  = DIDRegistry(_didRegistry);
         auditLog     = AuditLog(_auditLog);
@@ -168,12 +191,12 @@ contract ProductTransferV2 is ERC721 {
         string calldata batchNumber,
         string calldata ipfsCID
     ) external {
-        require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2: only Manufacturers");
-        require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
-        require(bytes(productName).length > 0, "V2: empty product name");
-        require(_pallets[palletId].manufacturer == address(0), "V2: pallet already committed");
-        require(merkleRoot != bytes32(0), "V2: empty root");
-        require(numUnits > 0, "V2: no units");
+        require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2:MF");
+        require(credRegistry.isCredentialValid(msg.sender), "V2:CRED");
+        require(bytes(productName).length > 0, "V2:NAME");
+        require(_pallets[palletId].manufacturer == address(0), "V2:DUP");
+        require(merkleRoot != bytes32(0), "V2:ROOT");
+        require(numUnits > 0, "V2:UNIT");
 
         _storePallet(palletId, merkleRoot, numCases, numBoxes, numUnits, productName, batchNumber, ipfsCID);
         auditLog.logAction(msg.sender, "PALLET_COMMITTED", "");
@@ -181,15 +204,15 @@ contract ProductTransferV2 is ERC721 {
 
     function batchCommitPallets(PalletInput[] calldata pallets) external {
         uint256 n = pallets.length;
-        require(n > 0, "V2: empty batch");
-        require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2: only Manufacturers");
-        require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
+        require(n > 0, "V2:EMPTY");
+        require(didRegistry.hasRole(msg.sender, "Manufacturer"), "V2:MF");
+        require(credRegistry.isCredentialValid(msg.sender), "V2:CRED");
 
         for (uint256 i = 0; i < n; i++) {
             PalletInput calldata p = pallets[i];
-            require(_pallets[p.palletId].manufacturer == address(0), "V2: pallet already committed");
-            require(p.merkleRoot != bytes32(0), "V2: empty root");
-            require(p.numUnits > 0, "V2: no units");
+            require(_pallets[p.palletId].manufacturer == address(0), "V2:DUP");
+            require(p.merkleRoot != bytes32(0), "V2:ROOT");
+            require(p.numUnits > 0, "V2:UNIT");
             _storePallet(p.palletId, p.merkleRoot, p.numCases, p.numBoxes, p.numUnits, p.productName, p.batchNumber, p.ipfsCID);
         }
 
@@ -204,7 +227,7 @@ contract ProductTransferV2 is ERC721 {
         string calldata ipfsCID
     ) private {
         bytes32 bk = keccak256(bytes(batchNumber));
-        require(!_batchUsed[msg.sender][bk], "V2: batch number already used");
+        require(!_batchUsed[msg.sender][bk], "V2:BATCH");
         _batchUsed[msg.sender][bk] = true;
 
         _pallets[palletId] = PalletCommitment({
@@ -222,7 +245,7 @@ contract ProductTransferV2 is ERC721 {
         _allPalletIds.push(palletId);
         _mfPallets[msg.sender].push(palletId);
         _owners[palletId] = msg.sender;
-        _mint(msg.sender, uint256(palletId));
+        _mintNFT(msg.sender, uint256(palletId));
 
         emit PalletCommitted(
             palletId, msg.sender, merkleRoot,
@@ -239,8 +262,8 @@ contract ProductTransferV2 is ERC721 {
         bytes32[] calldata parentIds
     ) external {
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer == msg.sender, "V2: only pallet manufacturer");
-        require(itemIds.length == parentIds.length, "V2: length mismatch");
+        require(p.manufacturer == msg.sender, "V2:AUTH");
+        require(itemIds.length == parentIds.length, "V2:LEN");
         for (uint256 i = 0; i < itemIds.length; i++) {
             if (_parentOf[itemIds[i]] == bytes32(0)) {
                 _parentOf[itemIds[i]] = parentIds[i];
@@ -261,9 +284,9 @@ contract ProductTransferV2 is ERC721 {
         address to
     ) external {
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer != address(0), "V2: pallet not found");
-        require(to != address(0) && to != msg.sender, "V2: invalid recipient");
-        require(_pendingTransfers[itemId].from == address(0), "V2: transfer already pending");
+        require(p.manufacturer != address(0), "V2:NF");
+        require(to != address(0) && to != msg.sender, "V2:TO");
+        require(_pendingTransfers[itemId].from == address(0), "V2:PEND");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
         _checkOwnership(p, itemId, parentId, level);
@@ -284,8 +307,8 @@ contract ProductTransferV2 is ERC721 {
     /// @notice Recipient accepts a pending transfer. Ownership moves.
     function acceptTransfer(bytes32 itemId) external {
         TransferRequest storage req = _pendingTransfers[itemId];
-        require(req.from != address(0), "V2: no pending transfer");
-        require(req.to == msg.sender, "V2: not the transfer recipient");
+        require(req.from != address(0), "V2:NOPT");
+        require(req.to == msg.sender, "V2:RCPT");
 
         _owners[itemId] = msg.sender;
 
@@ -296,7 +319,7 @@ contract ProductTransferV2 is ERC721 {
         _removePendingTransferId(itemId);
 
         if (itemId == palletId) {
-            _update(msg.sender, uint256(itemId), address(0));
+            _moveNFT(from, msg.sender, uint256(itemId));
         }
 
         auditLog.logAction(msg.sender, "TRANSFER_ACCEPTED", "");
@@ -307,8 +330,8 @@ contract ProductTransferV2 is ERC721 {
     /// @notice Sender cancels a pending transfer before acceptance.
     function cancelTransfer(bytes32 itemId) external {
         TransferRequest storage req = _pendingTransfers[itemId];
-        require(req.from != address(0), "V2: no pending transfer");
-        require(req.from == msg.sender, "V2: not the transfer sender");
+        require(req.from != address(0), "V2:NOPT");
+        require(req.from == msg.sender, "V2:SNDR");
 
         delete _pendingTransfers[itemId];
         _removePendingTransferId(itemId);
@@ -326,11 +349,11 @@ contract ProductTransferV2 is ERC721 {
         address              to
     ) external {
         uint256 n = items.length;
-        require(n > 0, "V2: empty batch");
+        require(n > 0, "V2:EMPTY");
 
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer != address(0), "V2: pallet not found");
-        require(to != address(0) && to != msg.sender, "V2: invalid recipient");
+        require(p.manufacturer != address(0), "V2:NF");
+        require(to != address(0) && to != msg.sender, "V2:TO");
 
         bytes32[] memory leaves = new bytes32[](n);
         for (uint256 i = 0; i < n; i++) {
@@ -338,13 +361,13 @@ contract ProductTransferV2 is ERC721 {
         }
         require(
             MerkleProof.multiProofVerifyCalldata(proof, proofFlags, p.merkleRoot, leaves),
-            "V2: invalid multi-proof"
+            "V2:MP"
         );
 
         _checkTransferCredentials(p.manufacturer, to);
 
         for (uint256 i = 0; i < n; i++) {
-            require(_pendingTransfers[items[i].itemId].from == address(0), "V2: transfer already pending");
+            require(_pendingTransfers[items[i].itemId].from == address(0), "V2:PEND");
             _checkOwnership(p, items[i].itemId, items[i].parentId, items[i].level);
             _pendingTransfers[items[i].itemId] = TransferRequest({
                 from: msg.sender, to: to, palletId: palletId,
@@ -409,17 +432,17 @@ contract ProductTransferV2 is ERC721 {
         bytes32 parentId,
         bytes32[] calldata proof
     ) external {
-        require(didRegistry.hasRole(msg.sender, "Retailer"), "V2: only Retailers");
-        require(credRegistry.isCredentialValid(msg.sender), "V2: no valid credential");
+        require(didRegistry.hasRole(msg.sender, "Retailer"), "V2:RT");
+        require(credRegistry.isCredentialValid(msg.sender), "V2:CRED");
 
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer != address(0), "V2: pallet not found");
+        require(p.manufacturer != address(0), "V2:NF");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
         if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
         address owner = _resolveOwner(p, itemId, parentId);
-        require(owner == msg.sender, "V2: not the item owner");
+        require(owner == msg.sender, "V2:OWN");
 
         _saleCount[itemId]++;
         bool duplicate = _saleCount[itemId] > 1;
@@ -446,23 +469,23 @@ contract ProductTransferV2 is ERC721 {
         string calldata reason
     ) external {
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer != address(0), "V2: pallet not found");
-        require(to != address(0) && to != msg.sender, "V2: invalid recipient");
-        require(bytes(reason).length > 0, "V2: reason required");
-        require(_pendingReturns[itemId].from == address(0), "V2: return already pending");
+        require(p.manufacturer != address(0), "V2:NF");
+        require(to != address(0) && to != msg.sender, "V2:TO");
+        require(bytes(reason).length > 0, "V2:RSN");
+        require(_pendingReturns[itemId].from == address(0), "V2:RPEND");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
         if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
         address itemOwner = _owners[itemId];
-        require(itemOwner == msg.sender, "V2: not the item owner");
+        require(itemOwner == msg.sender, "V2:OWN");
 
         if (to == p.manufacturer) {
-            require(credRegistry.isCredentialValid(to), "V2: manufacturer credential invalid");
+            require(credRegistry.isCredentialValid(to), "V2:MCRED");
         } else {
             require(
                 credRegistry.isLicensedBy(to, p.manufacturer),
-                "V2: recipient not in manufacturer supply chain"
+                "V2:CHAIN"
             );
         }
 
@@ -479,8 +502,8 @@ contract ProductTransferV2 is ERC721 {
     /// @notice Recipient accepts a pending return. Ownership transfers.
     function acceptReturn(bytes32 itemId) external {
         ReturnRequest storage req = _pendingReturns[itemId];
-        require(req.from != address(0), "V2: no pending return");
-        require(req.to == msg.sender, "V2: not the return recipient");
+        require(req.from != address(0), "V2:NOPR");
+        require(req.to == msg.sender, "V2:RCPT");
 
         _owners[itemId] = msg.sender;
 
@@ -492,7 +515,7 @@ contract ProductTransferV2 is ERC721 {
         _removePendingId(itemId);
 
         if (itemId == palletId) {
-            _update(msg.sender, uint256(itemId), address(0));
+            _moveNFT(from, msg.sender, uint256(itemId));
         }
 
         auditLog.logAction(msg.sender, "RETURN_ACCEPTED", reason);
@@ -503,8 +526,8 @@ contract ProductTransferV2 is ERC721 {
     /// @notice Sender cancels a pending return before it is accepted.
     function cancelReturn(bytes32 itemId) external {
         ReturnRequest storage req = _pendingReturns[itemId];
-        require(req.from != address(0), "V2: no pending return");
-        require(req.from == msg.sender, "V2: not the return sender");
+        require(req.from != address(0), "V2:NOPR");
+        require(req.from == msg.sender, "V2:SNDR");
 
         delete _pendingReturns[itemId];
         _removePendingId(itemId);
@@ -541,23 +564,23 @@ contract ProductTransferV2 is ERC721 {
         string calldata reason
     ) external {
         PalletCommitment storage p = _pallets[palletId];
-        require(p.manufacturer != address(0), "V2: pallet not found");
+        require(p.manufacturer != address(0), "V2:NF");
 
         address palletOwner = _owners[palletId];
         bool isManufacturer = p.manufacturer == msg.sender;
         bool isPalletOwner  = palletOwner != address(0) && palletOwner == msg.sender;
-        require(isManufacturer || isPalletOwner, "V2: only manufacturer or pallet owner");
-        require(bytes(reason).length > 0, "V2: reason required");
+        require(isManufacturer || isPalletOwner, "V2:AUTH");
+        require(bytes(reason).length > 0, "V2:RSN");
 
         _verifyProof(p.merkleRoot, level, itemId, parentId, proof);
         if (_parentOf[itemId] == bytes32(0)) _parentOf[itemId] = parentId;
 
         address currentOwner = _resolveOwner(p, itemId, parentId);
-        require(currentOwner != msg.sender, "V2: already owned by caller");
+        require(currentOwner != msg.sender, "V2:SELF");
 
         _owners[itemId] = msg.sender;
         if (itemId == palletId) {
-            _update(msg.sender, uint256(itemId), address(0));
+            _moveNFT(currentOwner, msg.sender, uint256(itemId));
         }
 
         auditLog.logAction(msg.sender, "ITEM_RECALLED", reason);
@@ -672,7 +695,7 @@ contract ProductTransferV2 is ERC721 {
     ) internal pure {
         require(
             MerkleProof.verifyCalldata(proof, root, _leafHash(level, itemId, parentId)),
-            "V2: invalid Merkle proof"
+            "V2:PROOF"
         );
     }
 
@@ -681,7 +704,7 @@ contract ProductTransferV2 is ERC721 {
         PalletCommitment storage p, bytes32 itemId, bytes32 parentId, uint8 /* level */
     ) internal view {
         address resolved = _resolveOwner(p, itemId, parentId);
-        require(resolved == msg.sender, "V2: not the item owner");
+        require(resolved == msg.sender, "V2:OWN");
     }
 
     /// Credential check for transfers. MF must have a valid credential;
@@ -691,25 +714,14 @@ contract ProductTransferV2 is ERC721 {
         internal view
     {
         if (msg.sender == palletManufacturer) {
-            require(credRegistry.isCredentialValid(msg.sender), "V2: manufacturer credential invalid");
+            require(credRegistry.isCredentialValid(msg.sender), "V2:MCRED");
         } else {
             require(
                 credRegistry.isLicensedBy(msg.sender, palletManufacturer),
-                "V2: not licensed by this manufacturer"
+                "V2:LIC"
             );
         }
-        require(credRegistry.isLicensedBy(to, msg.sender), "V2: recipient not licensed by you");
-    }
-
-    /// Block direct ERC-721 transfers - products move only through contract functions.
-    function _update(address to, uint256 tokenId, address auth)
-        internal override returns (address)
-    {
-        address from = _ownerOf(tokenId);
-        if (from != address(0) && auth != address(0)) {
-            revert("V2: use contract transfer functions");
-        }
-        return super._update(to, tokenId, auth);
+        require(credRegistry.isLicensedBy(to, msg.sender), "V2:RLIC");
     }
 
     /// Walk the full parent chain: item -> parent -> grandparent -> ... -> pallet -> manufacturer.

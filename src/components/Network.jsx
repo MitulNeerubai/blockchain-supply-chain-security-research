@@ -1,5 +1,5 @@
 import { ethers } from 'ethers'
-import { reader } from '../lib/chain'
+import { reader, readProvider } from '../lib/chain'
 import { useDirectory, useLoad, useNetwork } from '../lib/app'
 import { LICENSE_LABEL, ROLE_ICON, ROLE_LABEL, fmtDate, sameAddr, shortId } from '../lib/format'
 import { Alert, CompanyLink, CopyButton, CredPill, Empty, Entity, Loading, Modal, Pill, RoleBadge, StatusDot } from './ui'
@@ -130,21 +130,38 @@ export function ProfileModal({ address, onClose }) {
         units: Number(r.numUnits),
       }))
     }
-    // DT/RT: check pallet-level ownership + per-pallet transfer events
+    // DT/RT: check pallet-level ownership first
     const result = []
+    const palletOwned = new Set()
     for (const r of pallets) {
       const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
       if (sameAddr(owner, address)) {
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), level: 'pallet' })
-        continue
+        palletOwned.add(r.palletId)
       }
-      // Check if this address accepted any cases from this pallet
-      try {
-        const logs = await ptv2.queryFilter(ptv2.filters.TransferAccepted(r.palletId, null, address))
-        if (logs.length) {
-          result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: logs.length, level: 'cases' })
-        }
-      } catch { /* skip on query error */ }
+    }
+    // Also check transfer events for case-level holdings (RT)
+    const iface = ptv2.interface
+    const topic = iface.getEvent('TransferAccepted').topicHash
+    const addrTopic = ethers.zeroPadValue(address, 32)
+    const provider = readProvider()
+    const contractAddr = await ptv2.getAddress()
+    const latest = await provider.getBlockNumber()
+    const logs = await provider.getLogs({
+      address: contractAddr,
+      topics: [topic, null, null, addrTopic],
+      fromBlock: 0, toBlock: latest,
+    }).catch(() => [])
+    const caseCounts = {}
+    for (const log of logs) {
+      const parsed = iface.parseLog({ topics: log.topics, data: log.data })
+      const pid = parsed.args.palletId || parsed.args[0]
+      if (palletOwned.has(pid)) continue
+      caseCounts[pid] = (caseCounts[pid] || 0) + 1
+    }
+    for (const [pid, count] of Object.entries(caseCounts)) {
+      const p = pallets.find(r => r.palletId === pid)
+      if (p) result.push({ id: p.palletId, name: p.productName, batch: p.batchNumber, units: count, level: 'cases' })
     }
     return result
   }, [address, role])

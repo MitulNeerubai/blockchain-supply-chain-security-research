@@ -1,7 +1,10 @@
 import { ethers } from 'ethers'
-import { reader, readProvider } from '../lib/chain'
+import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useNetwork } from '../lib/app'
 import { LICENSE_LABEL, ROLE_ICON, ROLE_LABEL, fmtDate, sameAddr, shortId } from '../lib/format'
+import { fetchPlainJSON } from '../lib/ipfs'
+import { deserializePallet } from '../lib/merkle'
+import { loadPalletTree, savePalletTree } from '../lib/v2store'
 import { Alert, CompanyLink, CopyButton, CredPill, Empty, Entity, Loading, Modal, Pill, RoleBadge, StatusDot } from './ui'
 
 const CHILD_ROLE = { LocalGovt: 'Manufacturer', Manufacturer: 'Distributor', Distributor: 'Retailer' }
@@ -130,38 +133,33 @@ export function ProfileModal({ address, onClose }) {
         units: Number(r.numUnits),
       }))
     }
-    // DT/RT: check pallet-level ownership first
+    // DT/RT: check pallet-level ownership + case-level ownership via tree
     const result = []
-    const palletOwned = new Set()
     for (const r of pallets) {
       const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
       if (sameAddr(owner, address)) {
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), level: 'pallet' })
-        palletOwned.add(r.palletId)
+        continue
       }
-    }
-    // Also check transfer events for case-level holdings (RT)
-    const iface = ptv2.interface
-    const topic = iface.getEvent('TransferAccepted').topicHash
-    const addrTopic = ethers.zeroPadValue(address, 32)
-    const provider = readProvider()
-    const contractAddr = await ptv2.getAddress()
-    const latest = await provider.getBlockNumber()
-    const logs = await provider.getLogs({
-      address: contractAddr,
-      topics: [topic, null, null, addrTopic],
-      fromBlock: 0, toBlock: latest,
-    }).catch(() => [])
-    const caseCounts = {}
-    for (const log of logs) {
-      const parsed = iface.parseLog({ topics: log.topics, data: log.data })
-      const pid = parsed.args.palletId || parsed.args[0]
-      if (palletOwned.has(pid)) continue
-      caseCounts[pid] = (caseCounts[pid] || 0) + 1
-    }
-    for (const [pid, count] of Object.entries(caseCounts)) {
-      const p = pallets.find(r => r.palletId === pid)
-      if (p) result.push({ id: p.palletId, name: p.productName, batch: p.batchNumber, units: count, level: 'cases' })
+      // Load tree from localStorage or IPFS to get case IDs
+      let tree = loadPalletTree(r.palletId)
+      if (!tree && r.ipfsCID) {
+        try {
+          const ptr = r.ipfsCID.startsWith('{') ? null : r.ipfsCID
+          if (ptr) {
+            const data = await fetchPlainJSON(ptr)
+            if (data) { tree = deserializePallet(data); savePalletTree(r.palletId, data) }
+          }
+        } catch { /* encrypted or unavailable */ }
+      }
+      if (!tree?.cases?.length) continue
+      const checks = await Promise.all(tree.cases.map(c =>
+        ptv2.resolveOwner(r.palletId, c.id, r.palletId).catch(() => ethers.ZeroAddress)
+      ))
+      const ownedCount = checks.filter(o => sameAddr(o, address)).length
+      if (ownedCount > 0) {
+        result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: ownedCount, level: 'cases' })
+      }
     }
     return result
   }, [address, role])

@@ -111,8 +111,15 @@ async function loadChainFromState(palletId, signer, d) {
   if (tree) {
     for (const c of (tree.cases || [])) checkItems.push(c.id)
     for (const b of (tree.boxes || [])) checkItems.push(b.id)
+    for (const u of (tree.units || [])) checkItems.push(u.id)
   }
   for (const itemId of checkItems) {
+    const owner = await ptv2.getItemOwner(itemId)
+    if (owner !== ethers.ZeroAddress && !seen.has(owner.toLowerCase())) {
+      seen.add(owner.toLowerCase())
+      const role = d.get(owner)?.role || 'Partner'
+      nodes.push({ address: owner, role, action: 'Received and accepted' })
+    }
     const pt = await ptv2.getPendingTransfer(itemId)
     if (pt.from !== ethers.ZeroAddress && !seen.has(pt.to.toLowerCase())) {
       seen.add(pt.to.toLowerCase())
@@ -123,7 +130,14 @@ async function loadChainFromState(palletId, signer, d) {
   }
 
   const saleEvents = await ptv2.queryFilter(ptv2.filters.ItemSold(null, palletId)).catch(() => [])
-  soldCount = saleEvents.length
+  if (saleEvents.length) {
+    soldCount = saleEvents.length
+  } else if (tree) {
+    for (const u of (tree.units || [])) {
+      const sale = await ptv2.getSaleInfo(u.id).catch(() => null)
+      if (sale && Number(sale.count) > 0) soldCount++
+    }
+  }
 
   const verified = nodes.length >= 3 && !pending
   return { nodes, verified, pending, soldCount }

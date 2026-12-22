@@ -119,7 +119,7 @@ export default function Distributor() {
             { id: 'pallets', label: 'Your pallets', count: palletCount },
             { id: 'returns', label: 'Returns', count: returnCount, alert: true },
           ]} />
-          {productFilter === 'pallets' && <V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} />}
+          <div style={{ display: productFilter === 'pallets' ? undefined : 'none' }}><V2TransferPanel onLoaded={setPalletCount} refreshKey={refreshKey} /></div>
           {productFilter === 'incoming' && <V2IncomingPanel showReturns={false} onAccepted={() => { pendingCounts.reload(); setRefreshKey(k => k + 1) }} />}
           {productFilter === 'returns' && <V2DtReturnsPanel onAccepted={() => { pendingCounts.reload(); setRefreshKey(k => k + 1) }} />}
         </div>

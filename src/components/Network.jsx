@@ -125,21 +125,37 @@ export function ProfileModal({ address, onClose }) {
       const rows = await Promise.all(ids.map(id => ptv2.getPallet(id)))
       return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(r => ({
         id: r.palletId, name: r.productName, batch: r.batchNumber,
-        units: Number(r.numUnits), status: 'committed',
+        units: Number(r.numUnits),
       }))
     }
+    // DT: check pallet-level ownership; RT: check accepted transfer events
     const allIds = await ptv2.getAllPalletIds()
     if (!allIds.length) return []
     const rows = await Promise.all(allIds.map(id => ptv2.getPallet(id)))
+    const pallets = rows.filter(r => r.manufacturer !== ethers.ZeroAddress)
     const owned = []
-    for (const r of rows) {
-      if (r.manufacturer === ethers.ZeroAddress) continue
+    // Check pallet-level ownership (DT usually owns whole pallets)
+    for (const r of pallets) {
       const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
       if (sameAddr(owner, address)) {
-        owned.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), status: 'held' })
+        owned.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits) })
       }
     }
-    return owned
+    if (owned.length) return owned
+    // RT: doesn't own pallets, owns cases. Query TransferAccepted events.
+    const filter = ptv2.filters.TransferAccepted(null, null, address)
+    const logs = await ptv2.queryFilter(filter).catch(() => [])
+    if (!logs.length) return []
+    const seenPallets = new Set()
+    const result = []
+    for (const log of logs) {
+      const pid = log.args.palletId || log.args[0]
+      if (seenPallets.has(pid)) continue
+      seenPallets.add(pid)
+      const p = pallets.find(r => r.palletId === pid)
+      if (p) result.push({ id: p.palletId, name: p.productName, batch: p.batchNumber, units: Number(p.numUnits) })
+    }
+    return result
   }, [address, role])
 
   const held = net.held(address)

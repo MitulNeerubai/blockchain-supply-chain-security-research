@@ -230,7 +230,8 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
   const [saleInfo, setSaleInfo] = useState({})
   const [justSold, setJustSold] = useState({})
   const tree = loadPalletTree(pallet.palletId)
-  const units = pallet.myUnits || tree?.units || []
+  const allUnits = tree?.units || []
+  const units = pallet.myUnits || allUnits
 
   useEffect(() => {
     Promise.all(units.map(u =>
@@ -271,7 +272,7 @@ function SellModal({ pallet, onSell, busy, onClose, onDone }) {
         ) : unsoldUnits.map(u => (
           <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
-              <span>Unit {units.indexOf(u) + 1}</span>
+              <span>Unit {(allUnits.findIndex(x => x.id === u.id) + 1) || (units.indexOf(u) + 1)}</span>
               <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)} <CopyButton text={u.id} label="Copy unit ID" /></span>
             </div>
             <Button size="sm" variant="success" loading={busy === 'v2sell:' + u.id.slice(0, 10)} onClick={() => handleSell(u)}>Sell</Button>

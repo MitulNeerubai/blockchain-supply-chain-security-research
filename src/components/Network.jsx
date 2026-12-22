@@ -120,40 +120,31 @@ export function ProfileModal({ address, onClose }) {
     if (!role || role === 'RootGA' || role === 'LocalGovt') return []
     const { ptv2 } = reader()
     if (!ptv2) return []
-    if (role === 'Manufacturer') {
-      const ids = await ptv2.getManufacturerPallets(address)
-      const rows = await Promise.all(ids.map(id => ptv2.getPallet(id)))
-      return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(r => ({
-        id: r.palletId, name: r.productName, batch: r.batchNumber,
-        units: Number(r.numUnits),
-      }))
-    }
-    // DT: check pallet-level ownership; RT: check accepted transfer events
     const allIds = await ptv2.getAllPalletIds()
     if (!allIds.length) return []
     const rows = await Promise.all(allIds.map(id => ptv2.getPallet(id)))
     const pallets = rows.filter(r => r.manufacturer !== ethers.ZeroAddress)
-    const owned = []
-    // Check pallet-level ownership (DT usually owns whole pallets)
+    if (role === 'Manufacturer') {
+      return pallets.filter(r => sameAddr(r.manufacturer, address)).map(r => ({
+        id: r.palletId, name: r.productName, batch: r.batchNumber,
+        units: Number(r.numUnits),
+      }))
+    }
+    // DT/RT: check pallet-level ownership + per-pallet transfer events
+    const result = []
     for (const r of pallets) {
       const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
       if (sameAddr(owner, address)) {
-        owned.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits) })
+        result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), level: 'pallet' })
+        continue
       }
-    }
-    if (owned.length) return owned
-    // RT: doesn't own pallets, owns cases. Query TransferAccepted events.
-    const filter = ptv2.filters.TransferAccepted(null, null, address)
-    const logs = await ptv2.queryFilter(filter).catch(() => [])
-    if (!logs.length) return []
-    const seenPallets = new Set()
-    const result = []
-    for (const log of logs) {
-      const pid = log.args.palletId || log.args[0]
-      if (seenPallets.has(pid)) continue
-      seenPallets.add(pid)
-      const p = pallets.find(r => r.palletId === pid)
-      if (p) result.push({ id: p.palletId, name: p.productName, batch: p.batchNumber, units: Number(p.numUnits) })
+      // Check if this address accepted any cases from this pallet
+      try {
+        const logs = await ptv2.queryFilter(ptv2.filters.TransferAccepted(r.palletId, null, address))
+        if (logs.length) {
+          result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: logs.length, level: 'cases' })
+        }
+      } catch { /* skip on query error */ }
     }
     return result
   }, [address, role])
@@ -205,10 +196,10 @@ export function ProfileModal({ address, onClose }) {
 
           {role && role !== 'RootGA' && role !== 'LocalGovt' && (
             <div>
-              <div className="field-label" style={{ marginBottom: 8 }}>{role === 'Manufacturer' ? 'Pallets created' : 'Pallets held now'}</div>
+              <div className="field-label" style={{ marginBottom: 8 }}>{role === 'Manufacturer' ? 'Pallets created' : 'Inventory'}</div>
               {products.loading ? <Loading /> : !products.data?.length ? <Empty icon="📦" title="No products" /> : (
-                <div className="table-wrap"><table className="table compact"><thead><tr><th>#</th><th>Product</th><th>Batch</th><th>Units</th></tr></thead><tbody>
-                  {products.data.slice(0, 15).map(p => <tr key={p.id}><td className="pid">{shortId(p.id)}</td><td><a href={`#/verify/v2/${p.id}`} onClick={onClose}>{p.name}</a></td><td>{p.batch}</td><td>{p.units}</td></tr>)}
+                <div className="table-wrap"><table className="table compact"><thead><tr><th>#</th><th>Product</th><th>Batch</th><th>{role === 'Manufacturer' ? 'Units' : 'Holds'}</th></tr></thead><tbody>
+                  {products.data.slice(0, 15).map(p => <tr key={p.id}><td className="pid">{shortId(p.id)}</td><td><a href={`#/verify/v2/${p.id}`} onClick={onClose}>{p.name}</a></td><td>{p.batch}</td><td>{p.level === 'cases' ? `${p.units} cases` : p.level === 'pallet' ? 'Whole pallet' : p.units + ' units'}</td></tr>)}
                 </tbody></table></div>
               )}
               {products.data?.length > 15 && <p className="faint small" style={{ marginTop: 6 }}>Showing 15 of {products.data.length}. See all on the Products page.</p>}

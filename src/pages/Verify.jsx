@@ -376,8 +376,8 @@ function VerifyV2({ palletId, itemId }) {
 
         {r && (
           <>
-            <div className={`card verdict ${r.valid ? (r.soldBefore ? 'warn' : 'ok') : 'bad'}`}>
-              <div className="verdict-icon">{r.valid ? (r.soldBefore ? '!' : '✓') : '✕'}</div>
+            <div className={`card verdict ${r.valid ? (r.soldBefore && r.numSales > 1 ? 'warn' : 'ok') : 'bad'}`}>
+              <div className="verdict-icon">{r.valid ? (r.soldBefore && r.numSales > 1 ? '!' : '✓') : '✕'}</div>
               <div className="verdict-title">
                 {!r.valid ? 'Invalid - proof check failed'
                   : r.soldBefore && r.numSales > 1 ? `DUPLICATE SALE DETECTED (sold ${r.numSales} times)`

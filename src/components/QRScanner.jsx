@@ -43,27 +43,28 @@ function ScanModal({ onClose }) {
 
     function onDecode(decodedText) {
       scanner.stop().catch(() => {})
+      try { scanner.clear() } catch {}
       const v2Match = decodedText.match(/#\/verify\/v2\/([^/]+)\/([^/]+)/)
       if (v2Match) {
         onClose()
-        go('/verify/v2/' + v2Match[1] + '/' + v2Match[2])
+        setTimeout(() => go('/verify/v2/' + v2Match[1] + '/' + v2Match[2]), 100)
         return
       }
       const v1Match = decodedText.match(/#\/product\/(\d+)/)
       if (v1Match) {
         onClose()
-        go('/product/' + v1Match[1])
+        setTimeout(() => go('/product/' + v1Match[1]), 100)
         return
       }
       if (/^\d+$/.test(decodedText.trim())) {
         onClose()
-        go('/product/' + decodedText.trim())
+        setTimeout(() => go('/product/' + decodedText.trim()), 100)
         return
       }
       const hexId = decodedText.trim()
       if (/^0x[0-9a-fA-F]{64}$/.test(hexId)) {
         onClose()
-        go('/verify/v2/' + hexId)
+        setTimeout(() => go('/verify/v2/' + hexId), 100)
         return
       }
       if (mountedRef.current) setErr('QR code does not contain a product link. Try a V2 pallet QR or a product URL.')

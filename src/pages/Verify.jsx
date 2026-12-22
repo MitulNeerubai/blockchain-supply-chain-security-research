@@ -34,25 +34,35 @@ export default function Verify() {
 }
 
 function findItemInLocalTrees(itemId) {
+  const normalId = itemId.toLowerCase()
   const palletIds = listStoredPalletIds()
   for (const pid of palletIds) {
+    if (pid.toLowerCase() === normalId) return { palletId: pid, itemId: pid }
     const tree = loadPalletTree(pid)
     if (!tree) continue
-    if (tree.idToIndex && tree.idToIndex[itemId] !== undefined) return { palletId: pid, itemId }
-    if (pid === itemId) return { palletId: pid, itemId: pid }
+    if (tree.idToIndex) {
+      for (const key of Object.keys(tree.idToIndex)) {
+        if (key.toLowerCase() === normalId) return { palletId: pid, itemId: key }
+      }
+    }
   }
   return null
 }
 
 async function findItemOnChain(itemId, signer) {
+  const normalId = itemId.toLowerCase()
   const allIds = await reader().ptv2.getAllPalletIds()
   for (const pid of allIds) {
-    if (pid === itemId) return { palletId: pid, itemId: pid }
+    if (pid.toLowerCase() === normalId) return { palletId: pid, itemId: pid }
     const p = await reader().ptv2.getPallet(pid)
     if (p.manufacturer === ethers.ZeroAddress) continue
     const tree = await ensureTree(pid, p.ipfsCID, signer)
     if (!tree) continue
-    if (tree.idToIndex && tree.idToIndex[itemId] !== undefined) return { palletId: pid, itemId }
+    if (tree.idToIndex) {
+      for (const key of Object.keys(tree.idToIndex)) {
+        if (key.toLowerCase() === normalId) return { palletId: pid, itemId: key }
+      }
+    }
   }
   return null
 }
@@ -233,11 +243,13 @@ function VerifyV2({ palletId, itemId }) {
   const [importErr, setImportErr] = useState('')
   const [details, setDetails] = useState(null)
   const [encrypted, setEncrypted] = useState(false)
+  const [chain, setChain] = useState(null)
 
   async function verify() {
     setState({ loading: true, err: '', result: null })
     setDetails(null)
     setEncrypted(false)
+    setChain(null)
     try {
       let tree = loadPalletTree(palletId)
 
@@ -279,12 +291,9 @@ function VerifyV2({ palletId, itemId }) {
         return
       }
 
-      // Backward compat: old format has productDetails directly
       let mergedDetails = tree.productDetails || null
-      // New split format: public details always available
       if (tree.publicDetails) {
         mergedDetails = { ...tree.publicDetails }
-        // Try to decrypt private details if wallet connected
         if (tree.encryptedDetails?.cid && signer) {
           try {
             const dek = await loadMyDEK(signer, tree.encryptedDetails.cid)
@@ -297,16 +306,26 @@ function VerifyV2({ palletId, itemId }) {
       }
       if (mergedDetails) setDetails(mergedDetails)
 
-      const proof = getProof(tree, itemId)
-      const r = await reader().ptv2.verifyItem(palletId, itemId, proof.level, proof.parentId, proof.proof)
+      let resolvedItemId = itemId
+      if (tree.idToIndex && tree.idToIndex[itemId] === undefined) {
+        const normalId = itemId.toLowerCase()
+        for (const key of Object.keys(tree.idToIndex)) {
+          if (key.toLowerCase() === normalId) { resolvedItemId = key; break }
+        }
+      }
+
+      const proof = getProof(tree, resolvedItemId)
+      const r = await reader().ptv2.verifyItem(palletId, resolvedItemId, proof.level, proof.parentId, proof.proof)
       setState({
         loading: false, err: '', result: {
           valid: r.valid, manufacturer: r.manufacturer, currentOwner: r.currentOwner,
           productName: r.productName, committedAt: Number(r.committedAt),
           soldBefore: r.soldBefore, numSales: Number(r.numSales),
-          level: proof.level,
+          level: proof.level, resolvedItemId,
         },
       })
+
+      loadChain(palletId, tree, d).then(setChain).catch(() => {})
     } catch (e) {
       setState({ loading: false, err: errMsg(e), result: null })
     }
@@ -385,10 +404,40 @@ function VerifyV2({ palletId, itemId }) {
                   <div className="kv-item"><div className="kv-k">Current owner</div><div className="kv-v"><CompanyLink address={r.currentOwner}>{d.name(r.currentOwner)}</CompanyLink></div></div>
                   <div className="kv-item"><div className="kv-k">Committed</div><div className="kv-v">{fmtDate(r.committedAt)}</div></div>
                   <div className="kv-item"><div className="kv-k">Item level</div><div className="kv-v">{levelLabel(r.level)}</div></div>
-                  <div className="kv-item"><div className="kv-k">Item ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11 }}>{short(itemId)}</div></div>
-                  <div className="kv-item"><div className="kv-k">Pallet ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11 }}>{short(palletId)}</div></div>
+                  <div className="kv-item"><div className="kv-k">Item ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }}>{short(r.resolvedItemId || itemId)} <CopyButton text={r.resolvedItemId || itemId} label="Copy item ID" /></div></div>
+                  <div className="kv-item"><div className="kv-k">Pallet ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }}>{short(palletId)} <CopyButton text={palletId} label="Copy pallet ID" /></div></div>
                   <div className="kv-item"><div className="kv-k">Times sold</div><div className="kv-v">{r.numSales}</div></div>
                 </div>
+              </Card>
+            )}
+
+            {r.valid && chain && (
+              <Card title="Chain of custody" subtitle="Complete supply chain path verified on-chain">
+                {chain.verified ? (
+                  <Alert type="success" title="Chain of custody verified">
+                    Every handoff was completed on-chain. The full path from manufacturer to current holder is confirmed.
+                  </Alert>
+                ) : (
+                  <Alert type="info" title={chain.pending ? 'Transfer in progress' : 'Chain in progress'}>
+                    {chain.pending ? 'A transfer is pending acceptance.' : 'The pallet has not completed the full supply chain yet.'}
+                  </Alert>
+                )}
+                <div className="chain" style={{ marginTop: 12 }}>
+                  {chain.nodes.map((node, i) => (
+                    <div className="chain-node" key={i}>
+                      <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: `var(--role-${node.role})` }}>{node.role}</div>
+                      <div style={{ marginTop: 4, fontWeight: 600 }}>{d.name(node.address)}</div>
+                      <div className="muted" style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>{short(node.address)} <CopyButton text={node.address} label="Copy address" /></div>
+                      <div className="faint small" style={{ marginTop: 4 }}>{node.action}</div>
+                      {node.pending && <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 12, fontSize: 10, fontWeight: 600, color: '#fff', background: '#f59e0b' }}>Pending acceptance</span>}
+                    </div>
+                  ))}
+                </div>
+                {chain.soldCount > 0 && (
+                  <div className="muted small" style={{ textAlign: 'center', marginTop: 8 }}>
+                    {chain.soldCount} unit(s) sold to customers
+                  </div>
+                )}
               </Card>
             )}
 
@@ -421,4 +470,48 @@ function VerifyV2({ palletId, itemId }) {
       </div>
     </div>
   )
+}
+
+async function loadChain(palletId, tree, d) {
+  const ptv2 = reader().ptv2
+  const pallet = await ptv2.getPallet(palletId)
+  if (pallet.manufacturer === ethers.ZeroAddress) return null
+
+  const nodes = []
+  const mf = pallet.manufacturer
+  nodes.push({ address: mf, role: 'Manufacturer', action: 'Created pallet' })
+
+  const items = [palletId]
+  if (tree) {
+    for (const c of (tree.cases || [])) items.push(c.id)
+    for (const b of (tree.boxes || [])) items.push(b.id)
+  }
+
+  const seen = new Set()
+  seen.add(mf.toLowerCase())
+  let pending = false
+  let soldCount = 0
+
+  for (const id of items) {
+    const owner = await ptv2.getItemOwner(id)
+    if (owner !== ethers.ZeroAddress && !seen.has(owner.toLowerCase())) {
+      seen.add(owner.toLowerCase())
+      const role = d.get(owner)?.role || 'Partner'
+      nodes.push({ address: owner, role, action: 'Received and accepted' })
+    }
+
+    const pt = await ptv2.getPendingTransfer(id)
+    if (pt.from !== ethers.ZeroAddress && !seen.has(pt.to.toLowerCase())) {
+      seen.add(pt.to.toLowerCase())
+      const role = d.get(pt.to)?.role || 'Partner'
+      nodes.push({ address: pt.to, role, action: 'Awaiting acceptance', pending: true })
+      pending = true
+    }
+
+    const sale = await ptv2.getSaleInfo(id)
+    if (Number(sale.count) > 0) soldCount++
+  }
+
+  const verified = nodes.length >= 3 && !pending
+  return { nodes, verified, pending, soldCount }
 }

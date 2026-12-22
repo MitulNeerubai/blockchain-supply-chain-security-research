@@ -30,9 +30,9 @@ export function Card({ title, subtitle, actions, children, bodyClass = '', flush
   )
 }
 
-export function Stat({ label, value, hint }) {
+export function Stat({ label, value, hint, onClick }) {
   return (
-    <div className="card stat">
+    <div className={`card stat${onClick ? ' stat-click' : ''}`} onClick={onClick} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value ?? '-'}</div>
       {hint && <div className="stat-hint">{hint}</div>}

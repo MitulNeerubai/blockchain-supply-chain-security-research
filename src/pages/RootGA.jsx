@@ -24,6 +24,7 @@ export default function RootGA() {
   const [lgSearch, setLgSearch] = useState('')
   const [xfer, setXfer] = useState(null)       // LG whose licences are being transferred
   const [confirmRevoke, setConfirmRevoke] = useState(null)
+  const [statModal, setStatModal] = useState(null)
 
   const lgs = useLoad(async () => {
     const { trust } = reader()
@@ -62,12 +63,24 @@ export default function RootGA() {
       <PageHead session={s} title="Root Governance Authority" subtitle="Add Local Governments and grant their licences - the root of the chain of trust." />
 
       <div className="grid grid-stats" style={{ marginBottom: 20 }}>
-        <Stat label="LG licences active" value={lgs.data ? count('licensed') : '…'} hint={count('pending') ? `${count('pending')} awaiting a licence` : undefined} />
-        <Stat label="Manufacturers" value={all.filter(x => x.role === 'Manufacturer').length} />
-        <Stat label="Distributors" value={all.filter(x => x.role === 'Distributor').length} />
-        <Stat label="Retailers" value={all.filter(x => x.role === 'Retailer').length} />
-        <Stat label="Products created" value={totals.data ?? '…'} />
+        <Stat label="LG licences active" value={lgs.data ? count('licensed') : '…'} hint={count('pending') ? `${count('pending')} awaiting a licence` : undefined} onClick={() => setTab('lg')} />
+        <Stat label="Manufacturers" value={all.filter(x => x.role === 'Manufacturer').length} onClick={() => setStatModal('Manufacturer')} />
+        <Stat label="Distributors" value={all.filter(x => x.role === 'Distributor').length} onClick={() => setStatModal('Distributor')} />
+        <Stat label="Retailers" value={all.filter(x => x.role === 'Retailer').length} onClick={() => setStatModal('Retailer')} />
+        <Stat label="Products created" value={totals.data ?? '…'} onClick={() => setTab('lookup')} />
       </div>
+
+      {statModal && (
+        <Modal title={`${ROLE_LABEL[statModal]}s`} onClose={() => setStatModal(null)} width={520}>
+          <div className="lic-list">
+            {all.filter(x => x.role === statModal).map(x => (
+              <div className="lic-row" key={x.address}>
+                <Entity address={x.address} name={x.company} role={x.role} size={30} sub={x.region || ROLE_LABEL[x.role]} />
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: 'lg', label: 'Local Governments', icon: '🏢', count: lgs.data?.length },

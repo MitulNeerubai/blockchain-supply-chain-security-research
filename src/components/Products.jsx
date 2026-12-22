@@ -148,7 +148,9 @@ export function ProductLookup() {
   const [qr, setQr] = useState(false)
   const [mySearch, setMySearch] = useState('')
 
+  const showMyProducts = s.role !== 'RootGA'
   const myProducts = useLoad(async () => {
+    if (!showMyProducts) return []
     const { pt } = reader()
     const isMF = s.role === 'Manufacturer'
     const ids = isMF ? await pt.getManufacturerProducts(s.address) : await pt.getHolderProducts(s.address)
@@ -183,7 +185,7 @@ export function ProductLookup() {
         {state.err && <div style={{ marginTop: 12 }}><Alert type="error">{state.err}</Alert></div>}
       </Card>
 
-      {!p && (
+      {!p && showMyProducts && (
         <Card title="Your products" subtitle={`Products you ${s.role === 'Manufacturer' ? 'created' : 'received'} - click one to look it up.`}>
           {myProducts.loading ? <Loading /> : !myProducts.data?.length ? <p className="faint small">No products yet.</p> : (<>
             {myProducts.data.length > 3 && <div style={{ marginBottom: 10 }}><input className="input" placeholder="Search by name or batch..." value={mySearch} onChange={e => setMySearch(e.target.value)} /></div>}

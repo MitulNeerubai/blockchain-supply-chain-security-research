@@ -1,17 +1,15 @@
 /**
  * Seed script for ProductTransferV2 on live Besu chain.
  *
- * PRE-REGISTERED (by user manually):
- *   - Missouri Jackson LG (lg[0])
- *   - MF (mf[0])
- *   - DT (dt[0])
- *   - RT (rt[0])
+ * ALL 14 actors are PRE-REGISTERED by user manually:
+ *   2 LGs, 4 MFs, 4 DTs, 4 RTs (from demo-wallets.json)
  *
  * This script:
- *   1. Registers remaining actors: LG[1], MF[1-3], DT[1], RT[1-2]
- *   2. Issues credentials (licensing chain)
- *   3. Creates 25 pallets showing products at every supply chain stage
- *   4. DT[0] receives from MF[0] AND MF[1] (multi-MF distributor)
+ *   1. Registers all 14 actors (LGs, MFs, DTs, RTs) + authorizes LGs
+ *   2. Issues credentials (full licensing chain: LG->MF->DT->RT)
+ *   3. Creates 30 pallets showing products at every supply chain stage
+ *   4. Multi-MF distributors: DT[0] from MF[0]+MF[1], DT[1] from MF[1]+MF[2],
+ *      DT[2] from MF[3], DT[3] from MF[3]
  *
  * Run:  ALLOW_BESU=1 npx hardhat run scripts/seed-v2.cjs --network besu
  */
@@ -81,8 +79,8 @@ async function main() {
   const dtW = keys.dt.map(wallet);
   const rtW = keys.rt.map(wallet);
 
-  // We use: lg[0,1], mf[0,1,2], dt[0,1], rt[0,1,2]
-  const usedWallets = [lgW[0], lgW[1], mfW[0], mfW[1], mfW[2], dtW[0], dtW[1], rtW[0], rtW[1], rtW[2]];
+  // All 14 wallets
+  const usedWallets = [...lgW, ...mfW, ...dtW, ...rtW];
 
   // ── Fund wallets ───────────────────────────────────────────────────────
   const fee = await provider.getFeeData();
@@ -116,66 +114,68 @@ async function main() {
   }
 
   // ══════════════════════════════════════════════════════════════════════
-  // 1. Register actors (skips already-registered ones)
+  // 1. Register all 14 actors
   // ══════════════════════════════════════════════════════════════════════
   console.log("\n1. Registering actors...");
 
-  // LG[0] already registered by user; register LG[1]
-  await tryTx("LG: Missouri Jackson LG", C("did", root).registerLocalGovt(lgW[0].address, keys.lg[0].name, keys.lg[0].region));
-  await tryTx("Authorize LG0", C("trust", root).authorizeIssuer(lgW[0].address, "LocalGovt"));
-  await tryTx("LG: Greene County", C("did", root).registerLocalGovt(lgW[1].address, keys.lg[1].name, keys.lg[1].region));
-  await tryTx("Authorize LG1", C("trust", root).authorizeIssuer(lgW[1].address, "LocalGovt"));
+  // Register LGs and authorize as issuers
+  for (let i = 0; i < keys.lg.length; i++) {
+    await tryTx(`LG: ${keys.lg[i].name}`, C("did", root).registerLocalGovt(lgW[i].address, keys.lg[i].name, keys.lg[i].region));
+    await tryTx(`Authorize LG${i}`, C("trust", root).authorizeIssuer(lgW[i].address, "LocalGovt"));
+  }
 
-  // MF[0] already registered; register MF[1], MF[2]
-  await tryTx("MF: MF", C("did", mfW[0]).registerDID("Manufacturer", keys.mf[0].name));
-  await tryTx("MF: Heartland Beef", C("did", mfW[1]).registerDID("Manufacturer", keys.mf[1].name));
-  await tryTx("MF: Ozark Valley Ranch", C("did", mfW[2]).registerDID("Manufacturer", keys.mf[2].name));
+  // Register MFs
+  for (let i = 0; i < keys.mf.length; i++) {
+    await tryTx(`MF: ${keys.mf[i].name}`, C("did", mfW[i]).registerDID("Manufacturer", keys.mf[i].name));
+  }
 
-  // DT[0] already registered; register DT[1]
-  await tryTx("DT: DT", C("did", dtW[0]).registerDID("Distributor", keys.dt[0].name));
-  await tryTx("DT: Central Plains Logistics", C("did", dtW[1]).registerDID("Distributor", keys.dt[1].name));
+  // Register DTs
+  for (let i = 0; i < keys.dt.length; i++) {
+    await tryTx(`DT: ${keys.dt[i].name}`, C("did", dtW[i]).registerDID("Distributor", keys.dt[i].name));
+  }
 
-  // RT[0] already registered; register RT[1], RT[2]
-  await tryTx("RT: RT", C("did", rtW[0]).registerDID("Retailer", keys.rt[0].name));
-  await tryTx("RT: Corner Butcher", C("did", rtW[1]).registerDID("Retailer", keys.rt[1].name));
-  await tryTx("RT: Valley Fresh Market", C("did", rtW[2]).registerDID("Retailer", keys.rt[2].name));
+  // Register RTs
+  for (let i = 0; i < keys.rt.length; i++) {
+    await tryTx(`RT: ${keys.rt[i].name}`, C("did", rtW[i]).registerDID("Retailer", keys.rt[i].name));
+  }
 
   // ══════════════════════════════════════════════════════════════════════
   // 2. Issue credentials (licensing)
   // ══════════════════════════════════════════════════════════════════════
   console.log("\n2. Issuing credentials...");
 
-  // LG[0] licenses MF[0], MF[1] (Jackson County)
+  // LG -> MF licensing (ManufacturingLicense)
+  // Jackson County LG licenses MF and Heartland Beef
   await tryTx("LG0 -> MF0 (MF)", C("cred", lgW[0]).issueCredential(mfW[0].address, expiresAt));
   await tryTx("LG0 -> MF1 (Heartland)", C("cred", lgW[0]).issueCredential(mfW[1].address, expiresAt));
-
-  // LG[1] licenses MF[2] (Greene County)
+  // Greene County LG licenses Ozark Valley Ranch and Show-Me Meats
   await tryTx("LG1 -> MF2 (Ozark)", C("cred", lgW[1]).issueCredential(mfW[2].address, expiresAt));
+  await tryTx("LG1 -> MF3 (Show-Me)", C("cred", lgW[1]).issueCredential(mfW[3].address, expiresAt));
 
-  // MF -> DT licensing
-  // MF[0] licenses DT[0] (MF's regular distributor)
+  // MF -> DT licensing (TradeLicense)
   await tryTx("MF0 -> DT0", C("cred", mfW[0]).issueCredential(dtW[0].address, expiresAt));
-  // MF[1] ALSO licenses DT[0] (DT receives from multiple MFs)
   await tryTx("MF1 -> DT0", C("cred", mfW[1]).issueCredential(dtW[0].address, expiresAt));
-  // MF[1] licenses DT[1] (Heartland has two distributors)
   await tryTx("MF1 -> DT1", C("cred", mfW[1]).issueCredential(dtW[1].address, expiresAt));
-  // MF[2] licenses DT[1]
   await tryTx("MF2 -> DT1", C("cred", mfW[2]).issueCredential(dtW[1].address, expiresAt));
+  await tryTx("MF3 -> DT2 (Gateway)", C("cred", mfW[3]).issueCredential(dtW[2].address, expiresAt));
+  await tryTx("MF3 -> DT3 (Crossroads)", C("cred", mfW[3]).issueCredential(dtW[3].address, expiresAt));
 
-  // DT -> RT licensing
+  // DT -> RT licensing (TradeLicense)
   await tryTx("DT0 -> RT0", C("cred", dtW[0]).issueCredential(rtW[0].address, expiresAt));
   await tryTx("DT0 -> RT1", C("cred", dtW[0]).issueCredential(rtW[1].address, expiresAt));
   await tryTx("DT1 -> RT1", C("cred", dtW[1]).issueCredential(rtW[1].address, expiresAt));
   await tryTx("DT1 -> RT2", C("cred", dtW[1]).issueCredential(rtW[2].address, expiresAt));
+  await tryTx("DT2 -> RT3 (Main St)", C("cred", dtW[2]).issueCredential(rtW[3].address, expiresAt));
+  await tryTx("DT3 -> RT3 (Main St)", C("cred", dtW[3]).issueCredential(rtW[3].address, expiresAt));
 
   // ══════════════════════════════════════════════════════════════════════
-  // 3. Create 25 pallets and move through supply chain
+  // 3. Create 30 pallets and move through supply chain
   // ══════════════════════════════════════════════════════════════════════
   console.log("\n3. Creating pallets and moving through supply chain...\n");
 
   const ptv2 = C("ptv2", root);
   const secrets = {};
-  for (let i = 0; i < 3; i++) secrets[i] = generateMfSecret();
+  for (let i = 0; i < 4; i++) secrets[i] = generateMfSecret();
   let serial = 2000;
 
   const CERTS = ["USDA Inspected", "Certified Angus", "Non-GMO", "Grass Fed", "Hormone Free"];
@@ -476,17 +476,55 @@ async function main() {
   await recallItem(p, p.cases[0].id, 2, "Post-sale contamination found");
   console.log("  #25: Ozark Peppered Jerky - sold 1 unit, then RECALLED");
 
+  // ════════════════════════════════════════════════════════════════════
+  // MF[3] "Show-Me Meats LLC" - 5 products, ships to DT[2] and DT[3]
+  // Uses remaining wallets: Gateway Freight, Crossroads Cold Chain, Main St Meats
+  // ════════════════════════════════════════════════════════════════════
+  console.log("\n--- Show-Me Meats LLC (mf[3]) products ---");
+
+  // #26 - AT MANUFACTURER
+  p = await commit(3, "Show-Me KC Strip Steak - 14oz", "SM-2026-001", { numCases: 3, numBoxes: 2, numUnits: 4 });
+  pallets.push(p);
+  console.log("  #26: Show-Me KC Strip - AT MANUFACTURER");
+
+  // #27 - AT DT[2] (Gateway Freight)
+  p = await commit(3, "Show-Me Smoked Brisket - 3lb", "SM-2026-002", { numCases: 2, numBoxes: 2, numUnits: 5 });
+  pallets.push(p);
+  await transferPallet(p, 3, 2);
+  console.log("  #27: Show-Me Smoked Brisket - AT Gateway Freight (DT[2])");
+
+  // #28 - AT RT[3] via DT[2] (Gateway Freight -> Main St Meats)
+  p = await commit(3, "Show-Me Beef Short Ribs - 2lb", "SM-2026-003", { numCases: 2, numBoxes: 2, numUnits: 4 });
+  pallets.push(p);
+  await transferPallet(p, 3, 2);
+  await batchTransferCases(p, p.cases, dtW[2], rtW[3]);
+  console.log("  #28: Show-Me Short Ribs - AT Main St Meats via Gateway Freight");
+
+  // #29 - PARTIALLY SOLD at RT[3] via DT[3] (Crossroads -> Main St Meats)
+  p = await commit(3, "Show-Me Pepper Steak Tips - 1lb", "SM-2026-004", { numCases: 2, numBoxes: 2, numUnits: 5 });
+  pallets.push(p);
+  await transferPallet(p, 3, 3);
+  await transferCase(p, p.cases[0], dtW[3], rtW[3]);
+  for (let i = 0; i < 3; i++) await sellUnit(p, unitsOf(p, p.cases[0])[i], rtW[3]);
+  console.log("  #29: Show-Me Pepper Steak Tips - 3 units sold at Main St Meats");
+
+  // #30 - AT DT[3] (Crossroads Cold Chain)
+  p = await commit(3, "Show-Me Beef Tongue - 1.5lb", "SM-2026-005", { numCases: 2, numBoxes: 1, numUnits: 4 });
+  pallets.push(p);
+  await transferPallet(p, 3, 3);
+  console.log("  #30: Show-Me Beef Tongue - AT Crossroads Cold Chain (DT[3])");
+
   // ══════════════════════════════════════════════════════════════════════
   // Summary
   // ══════════════════════════════════════════════════════════════════════
   console.log(`\n${"=".repeat(60)}`);
-  console.log(`Done. ${pallets.length}/25 pallets committed.\n`);
+  console.log(`Done. ${pallets.length}/30 pallets committed.\n`);
   console.log("Supply chain stages demonstrated:");
-  console.log("  - At Manufacturer (not shipped):       4 pallets (#1,2,11,19)");
-  console.log("  - At Distributor (shipped, accepted):   4 pallets (#3,4,12,20)");
+  console.log("  - At Manufacturer (not shipped):       5 pallets (#1,2,11,19,26)");
+  console.log("  - At Distributor (shipped, accepted):   6 pallets (#3,4,12,20,27,30)");
   console.log("  - In Transit (pending accept):          1 pallet  (#10)");
-  console.log("  - At Retailer (all cases delivered):    5 pallets (#5,6,14,15,21)");
-  console.log("  - Partially Sold:                       3 pallets (#7,16,18)");
+  console.log("  - At Retailer (all cases delivered):    6 pallets (#5,6,14,15,21,28)");
+  console.log("  - Partially Sold:                       4 pallets (#7,16,18,29)");
   console.log("  - Fully Sold:                           2 pallets (#8,22)");
   console.log("  - Recalled from DT:                     1 pallet  (#9)");
   console.log("  - Recalled from RT:                     1 pallet  (#23)");
@@ -495,9 +533,17 @@ async function main() {
   console.log("  - Sold then Recalled:                   1 pallet  (#25)");
   console.log("  - Mixed (split across DT/RT):           1 pallet  (#18)");
   console.log("");
-  console.log("Multi-MF distributor demo:");
+  console.log("All 14 wallets used:");
+  console.log("  - LG[0] Jackson County -> MF[0], MF[1]");
+  console.log("  - LG[1] Greene County  -> MF[2], MF[3]");
   console.log("  - DT[0] receives from MF[0] (#3,4,5,6,7,8,9,10) AND MF[1] (#12,14,16,18)");
-  console.log("  - DT[1] receives from MF[1] (#13,15,17) AND MF[2] (#20,21,22,23,24,25)");
+  console.log("  - DT[1] receives from MF[1] (#13,15,17) AND MF[2] (#20-25)");
+  console.log("  - DT[2] receives from MF[3] (#27,28)");
+  console.log("  - DT[3] receives from MF[3] (#29,30)");
+  console.log("  - RT[0] receives from DT[0] (#5,7)");
+  console.log("  - RT[1] receives from DT[0] (#6,8,14,16,18)");
+  console.log("  - RT[2] receives from DT[1] (#15,17,21-25)");
+  console.log("  - RT[3] receives from DT[2] (#28) AND DT[3] (#29)");
   console.log(`${"=".repeat(60)}`);
 }
 

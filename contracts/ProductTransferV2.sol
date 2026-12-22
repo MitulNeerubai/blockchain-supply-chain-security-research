@@ -2,15 +2,17 @@
 pragma solidity ^0.8.24;
 
 import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "./CredentialRegistry.sol";
 import "./DIDRegistry.sol";
 import "./AuditLog.sol";
 
-// ProductTransferV2 - Merkle-commitment supply chain tracking
-// Replaces per-unit ERC-721 minting (v1) with one Merkle root per pallet.
+// ProductTransferV2 - Merkle-commitment supply chain tracking with ERC-721 NFTs.
+// Each pallet is minted as an NFT; sub-items (cases/boxes/units) are tracked via
+// Merkle proofs and custom ownership mappings.
 // Leaf encoding: (uint8 level, bytes32 id, bytes32 parentId)
 // Off-chain: OZ StandardMerkleTree (double-hashed leaves, sorted-pair hashing)
-contract ProductTransferV2 {
+contract ProductTransferV2 is ERC721 {
     CredentialRegistry public immutable credRegistry;
     DIDRegistry        public immutable didRegistry;
     AuditLog           public immutable auditLog;
@@ -146,7 +148,9 @@ contract ProductTransferV2 {
         address indexed manufacturer, address from, uint8 level, string reason
     );
 
-    constructor(address _credRegistry, address _didRegistry, address _auditLog) {
+    constructor(address _credRegistry, address _didRegistry, address _auditLog)
+        ERC721("Supply Chain Product", "SCP")
+    {
         credRegistry = CredentialRegistry(_credRegistry);
         didRegistry  = DIDRegistry(_didRegistry);
         auditLog     = AuditLog(_auditLog);
@@ -218,6 +222,7 @@ contract ProductTransferV2 {
         _allPalletIds.push(palletId);
         _mfPallets[msg.sender].push(palletId);
         _owners[palletId] = msg.sender;
+        _mint(msg.sender, uint256(palletId));
 
         emit PalletCommitted(
             palletId, msg.sender, merkleRoot,
@@ -289,6 +294,10 @@ contract ProductTransferV2 {
         uint8 level = req.level;
         delete _pendingTransfers[itemId];
         _removePendingTransferId(itemId);
+
+        if (itemId == palletId) {
+            _update(msg.sender, uint256(itemId), address(0));
+        }
 
         auditLog.logAction(msg.sender, "TRANSFER_ACCEPTED", "");
         emit TransferAccepted(palletId, itemId, msg.sender);
@@ -482,6 +491,10 @@ contract ProductTransferV2 {
         delete _pendingReturns[itemId];
         _removePendingId(itemId);
 
+        if (itemId == palletId) {
+            _update(msg.sender, uint256(itemId), address(0));
+        }
+
         auditLog.logAction(msg.sender, "RETURN_ACCEPTED", reason);
         emit ReturnAccepted(palletId, itemId, msg.sender);
         emit ItemReturned(palletId, itemId, from, msg.sender, level, reason);
@@ -543,6 +556,9 @@ contract ProductTransferV2 {
         require(currentOwner != msg.sender, "V2: already owned by caller");
 
         _owners[itemId] = msg.sender;
+        if (itemId == palletId) {
+            _update(msg.sender, uint256(itemId), address(0));
+        }
 
         auditLog.logAction(msg.sender, "ITEM_RECALLED", reason);
         emit ItemRecalled(palletId, itemId, msg.sender, currentOwner, level, reason);
@@ -683,6 +699,17 @@ contract ProductTransferV2 {
             );
         }
         require(credRegistry.isLicensedBy(to, msg.sender), "V2: recipient not licensed by you");
+    }
+
+    /// Block direct ERC-721 transfers - products move only through contract functions.
+    function _update(address to, uint256 tokenId, address auth)
+        internal override returns (address)
+    {
+        address from = _ownerOf(tokenId);
+        if (from != address(0) && auth != address(0)) {
+            revert("V2: use contract transfer functions");
+        }
+        return super._update(to, tokenId, auth);
     }
 
     /// Walk the full parent chain: item -> parent -> grandparent -> ... -> pallet -> manufacturer.

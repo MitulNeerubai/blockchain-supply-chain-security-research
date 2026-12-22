@@ -14,7 +14,7 @@ async function call(path, opts) {
 const post = (path, body) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 export const linkMessage = (email, address) =>
-  `DIDLab Supply Chain\nLink notification email ${email.trim().toLowerCase()} to wallet ${address.toLowerCase()}`
+  `TrustTrace\nLink notification email ${email.trim().toLowerCase()} to wallet ${address.toLowerCase()}`
 
 /** True if the email service answers. Retries for ~10 s: a cPanel/Passenger app
  *  that was asleep or just restarted needs a few seconds to come up. */

@@ -39,8 +39,8 @@ async function notify(addr, subject, lines) {
   if (!to) return console.log(`[notifier] no email for ${addr} - skipped "${subject}"`)
   try {
     await transporter.sendMail({
-      from: `"DIDLab Supply Chain" <${process.env.GMAIL_USER}>`,
-      to, subject: `[Supply Chain] ${subject}`,
+      from: `"TrustTrace" <${process.env.GMAIL_USER}>`,
+      to, subject: `[TrustTrace] ${subject}`,
       text: [...lines, '', `Open the portal: ${PORTAL}`].join('\n'),
     })
     console.log(`[notifier] ✉ ${to}: ${subject}`)

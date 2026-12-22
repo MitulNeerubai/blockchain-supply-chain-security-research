@@ -31,7 +31,7 @@ try {
 
 // ─── Must match src/lib/api.js linkMessage() ────────────────────────────────
 const linkMessage = (email, address) =>
-  `DIDLab Supply Chain\nLink notification email ${email.trim().toLowerCase()} to wallet ${address.toLowerCase()}`
+  `TrustTrace\nLink notification email ${email.trim().toLowerCase()} to wallet ${address.toLowerCase()}`
 
 // ─── OTP store with expiry + attempt / resend limits ────────────────────────
 const OTP_TTL = 5 * 60 * 1000
@@ -58,13 +58,13 @@ function sendOTPEmail(to, otp) {
     if (!user || !pass) return reject(new Error('Email sending is not configured on the server (GMAIL_USER / GMAIL_PASS).'))
 
     const msg = [
-      `From: "DIDLab Supply Chain" <${user}>`,
+      `From: "TrustTrace" <${user}>`,
       `To: ${to}`,
       `Subject: Your verification code: ${otp}`,
       'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8',
       '',
-      'Your DIDLab Supply Chain verification code is:',
+      'Your TrustTrace verification code is:',
       '',
       `    ${otp}`,
       '',

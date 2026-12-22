@@ -7,7 +7,7 @@ export const DEPLOYMENT = deployment
 export const CHAIN_ID = deployment.chainId
 export const RPC_URL = deployment.rpcUrl
 export const IS_BESU = CHAIN_ID === 252501
-export const CHAIN_NAME = IS_BESU ? 'DIDLab Besu' : `Local chain ${CHAIN_ID}`
+export const CHAIN_NAME = IS_BESU ? 'TrustTrace Besu' : `Local chain ${CHAIN_ID}`
 export const EXPLORER = IS_BESU ? 'https://explorer.didlab.org' : null
 
 const C = deployment.contracts

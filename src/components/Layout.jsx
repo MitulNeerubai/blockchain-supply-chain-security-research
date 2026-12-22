@@ -20,7 +20,7 @@ export function TopBar() {
       <div className="topbar-inner">
         <a className="brand" href="#/">
           <div className="brand-mark">🔗</div>
-          <div>DIDLab Supply Chain<small>Self-sovereign identity · traceability</small></div>
+          <div>TrustTrace<small>Self-sovereign identity · traceability</small></div>
         </a>
         <nav className="topnav" aria-label="Public pages">
           {NAV.map(([id, path, label]) => (

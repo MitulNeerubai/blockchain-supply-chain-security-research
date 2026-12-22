@@ -408,30 +408,13 @@ export function V2PalletList({ address, onLoaded, refreshKey, returnBadge = 0, o
         toast.update(keyToast, { type: 'error', text: 'Could not share decryption key: ' + errMsg(e), sticky: false })
       }
     }
-    const cases = tree.cases || []
-    let ownedCaseIds = []
-    if (cases.length) {
-      const caseOwners = await Promise.all(cases.map(c => reader().ptv2.getItemOwner(c.id)))
-      ownedCaseIds = cases.filter((c, i) => caseOwners[i].toLowerCase() === address.toLowerCase()).map(c => c.id)
-    }
     const proof = getProof(tree, pallet.palletId)
     await run('v2ship:' + pallet.palletId.slice(0, 10), () => s.write.ptv2.initiateTransfer(
       pallet.palletId, pallet.palletId, proof.level, proof.parentId, proof.proof, to
     ), {
       success: `Transfer initiated to ${d.name(to)}. Waiting for them to accept.`
         + (ptr && !keyGranted ? ' (Warning: could not share decryption key)' : ''),
-      onDone: async () => {
-        if (ownedCaseIds.length > 0) {
-          const casesToast = toast.show({ type: 'pending', text: `Re-sending ${ownedCaseIds.length} recalled case(s)...`, sticky: true })
-          try {
-            const mp = getMultiProof(tree, ownedCaseIds)
-            const tx = await s.write.ptv2.batchInitiateTransfer(pallet.palletId, mp.items, mp.proof, mp.proofFlags, to)
-            await tx.wait()
-            toast.update(casesToast, { type: 'success', text: `${ownedCaseIds.length} recalled case(s) also transferred.`, sticky: false })
-          } catch (e) {
-            toast.update(casesToast, { type: 'error', text: `Cases could not be transferred: ${errMsg(e)}`, sticky: false })
-          }
-        }
+      onDone: () => {
         setShipTos(prev => { const n = { ...prev }; delete n[pallet.palletId]; return n })
         pallets.reload()
         onRefresh?.()

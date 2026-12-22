@@ -325,7 +325,7 @@ function VerifyV2({ palletId, itemId }) {
         },
       })
 
-      loadChain(palletId, tree, d).then(setChain).catch(() => {})
+      loadChain(palletId, resolvedItemId, tree, d).then(setChain).catch(() => {})
     } catch (e) {
       console.error('[Verify] FAILED:', e)
       setState({ loading: false, err: errMsg(e), result: null })
@@ -473,7 +473,7 @@ function VerifyV2({ palletId, itemId }) {
   )
 }
 
-async function loadChain(palletId, tree, d) {
+async function loadChain(palletId, itemId, tree, d) {
   const ptv2 = reader().ptv2
   const pallet = await ptv2.getPallet(palletId)
   if (pallet.manufacturer === ethers.ZeroAddress) return null
@@ -487,8 +487,26 @@ async function loadChain(palletId, tree, d) {
   let pending = false
   let soldCount = 0
 
+  const parentChain = new Set()
+  parentChain.add(palletId.toLowerCase())
+  if (tree && itemId) {
+    const nid = itemId.toLowerCase()
+    parentChain.add(nid)
+    const unit = (tree.units || []).find(u => u.id.toLowerCase() === nid)
+    if (unit) {
+      if (unit.boxId) parentChain.add(unit.boxId.toLowerCase())
+      if (unit.caseId) parentChain.add(unit.caseId.toLowerCase())
+    }
+    const box = (tree.boxes || []).find(b => b.id.toLowerCase() === nid)
+    if (box) {
+      if (box.caseId) parentChain.add(box.caseId.toLowerCase())
+    }
+  }
+
   const transferEvents = await ptv2.queryFilter(ptv2.filters.ItemTransferred(palletId)).catch(() => [])
   for (const ev of transferEvents) {
+    const evItemId = ev.args.itemId?.toLowerCase()
+    if (evItemId && !parentChain.has(evItemId)) continue
     const to = ev.args.to
     if (to && !seen.has(to.toLowerCase())) {
       seen.add(to.toLowerCase())
@@ -497,20 +515,14 @@ async function loadChain(palletId, tree, d) {
     }
   }
 
-  const checkItems = [palletId]
-  if (tree) {
-    for (const c of (tree.cases || [])) checkItems.push(c.id)
-    for (const b of (tree.boxes || [])) checkItems.push(b.id)
-    for (const u of (tree.units || [])) checkItems.push(u.id)
-  }
-  for (const id of checkItems) {
-    const owner = await ptv2.getItemOwner(id)
+  for (const id of parentChain) {
+    const owner = await ptv2.getItemOwner(id).catch(() => ethers.ZeroAddress)
     if (owner !== ethers.ZeroAddress && !seen.has(owner.toLowerCase())) {
       seen.add(owner.toLowerCase())
       const role = d.get(owner)?.role || 'Partner'
       nodes.push({ address: owner, role, action: 'Received and accepted' })
     }
-    const pt = await ptv2.getPendingTransfer(id)
+    const pt = await ptv2.getPendingTransfer(id).catch(() => ({ from: ethers.ZeroAddress, to: ethers.ZeroAddress }))
     if (pt.from !== ethers.ZeroAddress && !seen.has(pt.to.toLowerCase())) {
       seen.add(pt.to.toLowerCase())
       const role = d.get(pt.to)?.role || 'Partner'
@@ -519,14 +531,12 @@ async function loadChain(palletId, tree, d) {
     }
   }
 
-  const saleEvents = await ptv2.queryFilter(ptv2.filters.ItemSold(null, palletId)).catch(() => [])
-  if (saleEvents.length) {
+  if (itemId && itemId.toLowerCase() !== palletId.toLowerCase()) {
+    const sale = await ptv2.getSaleInfo(itemId).catch(() => null)
+    if (sale && Number(sale.count) > 0) soldCount = Number(sale.count)
+  } else {
+    const saleEvents = await ptv2.queryFilter(ptv2.filters.ItemSold(null, palletId)).catch(() => [])
     soldCount = saleEvents.length
-  } else if (tree) {
-    for (const u of (tree.units || [])) {
-      const sale = await ptv2.getSaleInfo(u.id).catch(() => null)
-      if (sale && Number(sale.count) > 0) soldCount++
-    }
   }
 
   const verified = nodes.length >= 3 && !pending

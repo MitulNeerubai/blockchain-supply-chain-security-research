@@ -1,8 +1,8 @@
-import { loadProducts, reader } from '../lib/chain'
+import { ethers } from 'ethers'
+import { reader } from '../lib/chain'
 import { useDirectory, useLoad, useNetwork } from '../lib/app'
 import { LICENSE_LABEL, ROLE_ICON, ROLE_LABEL, fmtDate, sameAddr, shortId } from '../lib/format'
 import { Alert, CompanyLink, CopyButton, CredPill, Empty, Entity, Loading, Modal, Pill, RoleBadge, StatusDot } from './ui'
-import { StatusPill } from './Products'
 
 const CHILD_ROLE = { LocalGovt: 'Manufacturer', Manufacturer: 'Distributor', Distributor: 'Retailer' }
 
@@ -118,10 +118,28 @@ export function ProfileModal({ address, onClose }) {
 
   const products = useLoad(async () => {
     if (!role || role === 'RootGA' || role === 'LocalGovt') return []
-    const { pt } = reader()
-    const ids = role === 'Manufacturer' ? await pt.getManufacturerProducts(address) : await pt.getHolderProducts(address)
-    const list = await loadProducts(ids)
-    return role === 'Manufacturer' ? list : list.filter(p => sameAddr(p.holder, address) || sameAddr(p.pending, address))
+    const { ptv2 } = reader()
+    if (!ptv2) return []
+    if (role === 'Manufacturer') {
+      const ids = await ptv2.getManufacturerPallets(address)
+      const rows = await Promise.all(ids.map(id => ptv2.getPallet(id)))
+      return rows.filter(r => r.manufacturer !== ethers.ZeroAddress).map(r => ({
+        id: r.palletId, name: r.productName, batch: r.batchNumber,
+        units: Number(r.numUnits), status: 'committed',
+      }))
+    }
+    const allIds = await ptv2.getAllPalletIds()
+    if (!allIds.length) return []
+    const rows = await Promise.all(allIds.map(id => ptv2.getPallet(id)))
+    const owned = []
+    for (const r of rows) {
+      if (r.manufacturer === ethers.ZeroAddress) continue
+      const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
+      if (sameAddr(owner, address)) {
+        owned.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), status: 'held' })
+      }
+    }
+    return owned
   }, [address, role])
 
   const held = net.held(address)
@@ -171,10 +189,10 @@ export function ProfileModal({ address, onClose }) {
 
           {role && role !== 'RootGA' && role !== 'LocalGovt' && (
             <div>
-              <div className="field-label" style={{ marginBottom: 8 }}>{role === 'Manufacturer' ? 'Products created' : 'Products held now'}</div>
+              <div className="field-label" style={{ marginBottom: 8 }}>{role === 'Manufacturer' ? 'Pallets created' : 'Pallets held now'}</div>
               {products.loading ? <Loading /> : !products.data?.length ? <Empty icon="📦" title="No products" /> : (
-                <div className="table-wrap"><table className="table compact"><thead><tr><th>#</th><th>Product</th><th>Status</th></tr></thead><tbody>
-                  {products.data.slice(0, 15).map(p => <tr key={p.id}><td className="pid">{shortId(p.id)}</td><td><a href={`#/product/${p.id}`} onClick={onClose}>{p.name}</a></td><td><StatusPill status={p.status} /></td></tr>)}
+                <div className="table-wrap"><table className="table compact"><thead><tr><th>#</th><th>Product</th><th>Batch</th><th>Units</th></tr></thead><tbody>
+                  {products.data.slice(0, 15).map(p => <tr key={p.id}><td className="pid">{shortId(p.id)}</td><td><a href={`#/verify/v2/${p.id}`} onClick={onClose}>{p.name}</a></td><td>{p.batch}</td><td>{p.units}</td></tr>)}
                 </tbody></table></div>
               )}
               {products.data?.length > 15 && <p className="faint small" style={{ marginTop: 6 }}>Showing 15 of {products.data.length}. See all on the Products page.</p>}

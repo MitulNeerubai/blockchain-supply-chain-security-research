@@ -186,9 +186,7 @@ export function V2SoldPanel({ onLoaded, refreshKey }) {
       <div key={p.palletId} className="card" style={{ padding: 14, marginBottom: 8 }}>
         <div className="row-between">
           <div><b>{p.productName}</b> <span className="muted small">Batch: {p.batchNumber}</span></div>
-          <div className="row" style={{ gap: 6 }}>
-            <VerifyChainButton palletId={p.palletId} productName={p.productName} />
-          </div>
+          <div className="row" style={{ gap: 6 }}></div>
         </div>
         <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
         {p.soldUnits.map((u, i) => (

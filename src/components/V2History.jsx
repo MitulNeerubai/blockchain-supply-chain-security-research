@@ -96,6 +96,7 @@ async function loadChainFromState(palletId, signer, d) {
   if (tree) {
     for (const c of (tree.cases || [])) items.push(c.id)
     for (const b of (tree.boxes || [])) items.push(b.id)
+    for (const u of (tree.units || [])) items.push(u.id)
   }
 
   const seen = new Set()

@@ -192,14 +192,17 @@ export function V2SoldPanel({ onLoaded, refreshKey }) {
         </div>
         <div className="muted small" style={{ marginBottom: 8 }}>{p.soldUnits.length} unit(s) sold - by {d.name(p.manufacturer)}</div>
         {p.soldUnits.map((u, i) => (
-          <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
+          <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
               <span className="small">Unit {i + 1}</span>
               <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)} <CopyButton text={u.id} label="Copy unit ID" /></span>
             </div>
-            <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
-              {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
-            </span>
+            <div className="row" style={{ gap: 6 }}>
+              <a href={`#/verify/v2/${p.palletId}/${u.id}`} className="btn btn-ghost btn-sm" style={{ fontSize: 11, textDecoration: 'none' }}>Verify</a>
+              <span style={{ display: 'inline-block', padding: '1px 6px', borderRadius: 10, fontSize: 11, fontWeight: 600, color: '#fff', background: u.count > 1 ? '#ef4444' : '#10b981' }}>
+                {u.count > 1 ? `Sold ${u.count}x - DUPLICATE` : 'Sold'}
+              </span>
+            </div>
           </div>
         ))}
       </div>

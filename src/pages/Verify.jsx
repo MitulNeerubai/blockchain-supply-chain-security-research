@@ -307,16 +307,11 @@ function VerifyV2({ palletId, itemId }) {
       if (mergedDetails) setDetails(mergedDetails)
 
       let resolvedItemId = itemId
-      const idxKeys = tree.idToIndex ? Object.keys(tree.idToIndex) : []
-      console.warn('[Verify] itemId:', itemId, '| palletId:', palletId)
-      console.warn('[Verify] tree has', idxKeys.length, 'entries in idToIndex')
-      console.warn('[Verify] direct match:', tree.idToIndex?.[itemId], '| sample keys:', idxKeys.slice(0, 3))
       if (tree.idToIndex && tree.idToIndex[itemId] === undefined) {
         const normalId = itemId.toLowerCase()
-        for (const key of idxKeys) {
+        for (const key of Object.keys(tree.idToIndex)) {
           if (key.toLowerCase() === normalId) { resolvedItemId = key; break }
         }
-        console.warn('[Verify] case-insensitive resolved to:', resolvedItemId === itemId ? 'NOT FOUND' : resolvedItemId)
       }
 
       const proof = getProof(tree, resolvedItemId)
@@ -491,6 +486,7 @@ async function loadChain(palletId, tree, d) {
   if (tree) {
     for (const c of (tree.cases || [])) items.push(c.id)
     for (const b of (tree.boxes || [])) items.push(b.id)
+    for (const u of (tree.units || [])) items.push(u.id)
   }
 
   const seen = new Set()

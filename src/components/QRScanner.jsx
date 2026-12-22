@@ -63,7 +63,7 @@ function ScanModal({ onClose }) {
       const hexId = decodedText.trim()
       if (/^0x[0-9a-fA-F]{64}$/.test(hexId)) {
         onClose()
-        go('/verify/v2/' + hexId + '/' + hexId)
+        go('/verify/v2/' + hexId)
         return
       }
       if (mountedRef.current) setErr('QR code does not contain a product link. Try a V2 pallet QR or a product URL.')

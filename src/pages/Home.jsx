@@ -32,7 +32,7 @@ export default function Home() {
     setErr('')
     const hex = id.startsWith('0x') ? id : '0x' + id
     if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) { setErr('Enter a valid 32-byte hex ID (from a QR code or pallet label).'); return }
-    go('/verify/v2/' + hex + '/' + hex)
+    go('/verify/v2/' + hex)
   }
 
   const stats = [

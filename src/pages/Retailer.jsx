@@ -121,9 +121,9 @@ export default function Retailer() {
             { id: 'sell', label: 'Your products', count: sellCount },
             { id: 'sold', label: 'Sold', count: soldCount },
           ]} />
-          <div style={{ display: productFilter === 'sell' ? undefined : 'none' }}><V2SellPanel onLoaded={setSellCount} refreshKey={refreshKey} onSold={() => setRefreshKey(k => k + 1)} /></div>
-          <div style={{ display: productFilter === 'incoming' ? undefined : 'none' }}><V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} /></div>
-          <div style={{ display: productFilter === 'sold' ? undefined : 'none' }}><V2SoldPanel onLoaded={setSoldCount} refreshKey={refreshKey} /></div>
+          {productFilter === 'sell' && <V2SellPanel onLoaded={setSellCount} refreshKey={refreshKey} onSold={() => setRefreshKey(k => k + 1)} />}
+          {productFilter === 'incoming' && <V2IncomingPanel onAccepted={() => { pendingIncoming.reload(); setRefreshKey(k => k + 1) }} />}
+          {productFilter === 'sold' && <V2SoldPanel onLoaded={setSoldCount} refreshKey={refreshKey} />}
         </div>
       )}
       {tab === 'licences' && (

@@ -133,36 +133,41 @@ export function ProfileModal({ address, onClose }) {
         units: Number(r.numUnits),
       }))
     }
-    // DT/RT: check pallet-level ownership + case-level ownership via tree
-    console.log('[profile] checking', pallets.length, 'pallets for', address, role)
+    // DT/RT: check pallet-level ownership in parallel
+    const owners = await Promise.all(pallets.map(r =>
+      ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash).catch(() => ethers.ZeroAddress)
+    ))
     const result = []
-    for (const r of pallets) {
-      const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
-      if (sameAddr(owner, address)) {
+    const needTree = []
+    pallets.forEach((r, i) => {
+      if (sameAddr(owners[i], address)) {
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), level: 'pallet' })
-        continue
+      } else {
+        needTree.push(r)
       }
+    })
+    // Load trees in parallel for remaining pallets
+    const trees = await Promise.all(needTree.map(async r => {
       let tree = loadPalletTree(r.palletId)
-      if (!tree && r.ipfsCID) {
-        try {
-          const ptr = r.ipfsCID.startsWith('{') ? null : r.ipfsCID
-          if (ptr) {
-            const data = await fetchPlainJSON(ptr)
-            if (data) { tree = deserializePallet(data); savePalletTree(r.palletId, data) }
-          }
-        } catch (e) { console.warn('[profile] IPFS fail', r.productName, e.message) }
-      }
-      if (!tree?.cases?.length) { console.log('[profile] no tree for', r.productName); continue }
+      if (tree) return { r, tree }
+      if (!r.ipfsCID || r.ipfsCID.startsWith('{')) return { r, tree: null }
+      try {
+        const data = await fetchPlainJSON(r.ipfsCID)
+        if (data) { tree = deserializePallet(data); savePalletTree(r.palletId, data) }
+      } catch {}
+      return { r, tree }
+    }))
+    // Check case ownership in parallel
+    await Promise.all(trees.map(async ({ r, tree }) => {
+      if (!tree?.cases?.length) return
       const checks = await Promise.all(tree.cases.map(c =>
         ptv2.resolveOwner(r.palletId, c.id, r.palletId).catch(() => ethers.ZeroAddress)
       ))
       const ownedCount = checks.filter(o => sameAddr(o, address)).length
       if (ownedCount > 0) {
-        console.log('[profile] FOUND', ownedCount, 'cases in', r.productName)
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: ownedCount, level: 'cases' })
       }
-    }
-    console.log('[profile] result:', result.length, 'items')
+    }))
     return result
   }, [address, role])
 

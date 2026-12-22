@@ -134,6 +134,7 @@ export function ProfileModal({ address, onClose }) {
       }))
     }
     // DT/RT: check pallet-level ownership + case-level ownership via tree
+    console.log('[profile] checking', pallets.length, 'pallets for', address, role)
     const result = []
     for (const r of pallets) {
       const owner = await ptv2.resolveOwner(r.palletId, r.palletId, ethers.ZeroHash)
@@ -141,7 +142,6 @@ export function ProfileModal({ address, onClose }) {
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: Number(r.numUnits), level: 'pallet' })
         continue
       }
-      // Load tree from localStorage or IPFS to get case IDs
       let tree = loadPalletTree(r.palletId)
       if (!tree && r.ipfsCID) {
         try {
@@ -150,17 +150,19 @@ export function ProfileModal({ address, onClose }) {
             const data = await fetchPlainJSON(ptr)
             if (data) { tree = deserializePallet(data); savePalletTree(r.palletId, data) }
           }
-        } catch { /* encrypted or unavailable */ }
+        } catch (e) { console.warn('[profile] IPFS fail', r.productName, e.message) }
       }
-      if (!tree?.cases?.length) continue
+      if (!tree?.cases?.length) { console.log('[profile] no tree for', r.productName); continue }
       const checks = await Promise.all(tree.cases.map(c =>
         ptv2.resolveOwner(r.palletId, c.id, r.palletId).catch(() => ethers.ZeroAddress)
       ))
       const ownedCount = checks.filter(o => sameAddr(o, address)).length
       if (ownedCount > 0) {
+        console.log('[profile] FOUND', ownedCount, 'cases in', r.productName)
         result.push({ id: r.palletId, name: r.productName, batch: r.batchNumber, units: ownedCount, level: 'cases' })
       }
     }
+    console.log('[profile] result:', result.length, 'items')
     return result
   }, [address, role])
 

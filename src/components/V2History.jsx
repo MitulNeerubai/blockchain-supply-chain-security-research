@@ -91,27 +91,28 @@ async function loadChainFromState(palletId, signer, d) {
   const mf = pallet.manufacturer
   nodes.push({ address: mf, role: 'Manufacturer', action: 'Created pallet' })
 
-  const tree = await ensureTree(palletId, pallet.ipfsCID, signer)
-  const items = [palletId]
-  if (tree) {
-    for (const c of (tree.cases || [])) items.push(c.id)
-    for (const b of (tree.boxes || [])) items.push(b.id)
-    for (const u of (tree.units || [])) items.push(u.id)
-  }
-
   const seen = new Set()
   seen.add(mf.toLowerCase())
   let pending = false
   let soldCount = 0
 
-  for (const itemId of items) {
-    const owner = await ptv2.getItemOwner(itemId)
-    if (owner !== ethers.ZeroAddress && !seen.has(owner.toLowerCase())) {
-      seen.add(owner.toLowerCase())
-      const role = d.get(owner)?.role || 'Partner'
-      nodes.push({ address: owner, role, action: 'Received and accepted' })
+  const transferEvents = await ptv2.queryFilter(ptv2.filters.ItemTransferred(palletId)).catch(() => [])
+  for (const ev of transferEvents) {
+    const to = ev.args.to
+    if (to && !seen.has(to.toLowerCase())) {
+      seen.add(to.toLowerCase())
+      const role = d.get(to)?.role || 'Partner'
+      nodes.push({ address: to, role, action: 'Received and accepted' })
     }
+  }
 
+  const tree = await ensureTree(palletId, pallet.ipfsCID, signer)
+  const checkItems = [palletId]
+  if (tree) {
+    for (const c of (tree.cases || [])) checkItems.push(c.id)
+    for (const b of (tree.boxes || [])) checkItems.push(b.id)
+  }
+  for (const itemId of checkItems) {
     const pt = await ptv2.getPendingTransfer(itemId)
     if (pt.from !== ethers.ZeroAddress && !seen.has(pt.to.toLowerCase())) {
       seen.add(pt.to.toLowerCase())
@@ -119,10 +120,10 @@ async function loadChainFromState(palletId, signer, d) {
       nodes.push({ address: pt.to, role, action: 'Awaiting acceptance', pending: true })
       pending = true
     }
-
-    const sale = await ptv2.getSaleInfo(itemId)
-    if (Number(sale.count) > 0) soldCount++
   }
+
+  const saleEvents = await ptv2.queryFilter(ptv2.filters.ItemSold(null, palletId)).catch(() => [])
+  soldCount = saleEvents.length
 
   const verified = nodes.length >= 3 && !pending
   return { nodes, verified, pending, soldCount }

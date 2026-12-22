@@ -19,6 +19,7 @@ function ScanModal({ onClose }) {
   const boxRef = useRef(null)
   const scannerRef = useRef(null)
   const mountedRef = useRef(true)
+  const decodedRef = useRef(false)
   const [err, setErr] = useState('')
   const [starting, setStarting] = useState(true)
   const [cameraActive, setCameraActive] = useState(false)
@@ -27,13 +28,13 @@ function ScanModal({ onClose }) {
     const s = scannerRef.current
     if (s) {
       try { s.stop().catch(() => {}) } catch {}
-      try { s.clear().catch(() => {}) } catch {}
     }
     onClose()
   }
 
   useEffect(() => {
     mountedRef.current = true
+    decodedRef.current = false
     if (!boxRef.current) return
     const id = 'qr-reader-' + Date.now()
     boxRef.current.id = id
@@ -42,33 +43,32 @@ function ScanModal({ onClose }) {
     const config = { fps: 10, qrbox: { width: 250, height: 250 } }
 
     function onDecode(decodedText) {
-      scanner.stop().catch(() => {})
-      try { scanner.clear() } catch {}
+      if (decodedRef.current) return
+      decodedRef.current = true
+      try { scanner.stop().catch(() => {}) } catch {}
+
       const v2Match = decodedText.match(/#\/verify\/v2\/([^/]+)\/([^/]+)/)
       if (v2Match) {
-        onClose()
-        setTimeout(() => go('/verify/v2/' + v2Match[1] + '/' + v2Match[2]), 100)
+        setTimeout(() => { onClose(); go('/verify/v2/' + v2Match[1] + '/' + v2Match[2]) }, 100)
         return
       }
       const v1Match = decodedText.match(/#\/product\/(\d+)/)
       if (v1Match) {
-        onClose()
-        setTimeout(() => go('/product/' + v1Match[1]), 100)
+        setTimeout(() => { onClose(); go('/product/' + v1Match[1]) }, 100)
         return
       }
       if (/^\d+$/.test(decodedText.trim())) {
-        onClose()
-        setTimeout(() => go('/product/' + decodedText.trim()), 100)
+        setTimeout(() => { onClose(); go('/product/' + decodedText.trim()) }, 100)
         return
       }
       const hexId = decodedText.trim()
       if (/^0x[0-9a-fA-F]{64}$/.test(hexId)) {
-        onClose()
-        setTimeout(() => go('/verify/v2/' + hexId), 100)
+        setTimeout(() => { onClose(); go('/verify/v2/' + hexId) }, 100)
         return
       }
+      decodedRef.current = false
       if (mountedRef.current) setErr('QR code does not contain a product link. Try a V2 pallet QR or a product URL.')
-      scanner.start({ facingMode: 'environment' }, config, onDecode, () => {}).catch(() => {})
+      try { scanner.start({ facingMode: 'environment' }, config, onDecode, () => {}).catch(() => {}) } catch {}
     }
 
     scanner.start(
@@ -87,8 +87,8 @@ function ScanModal({ onClose }) {
 
     return () => {
       mountedRef.current = false
-      scanner.stop().catch(() => {})
-      scanner.clear().catch(() => {})
+      decodedRef.current = true
+      try { scanner.stop().catch(() => {}) } catch {}
     }
   }, [])
 

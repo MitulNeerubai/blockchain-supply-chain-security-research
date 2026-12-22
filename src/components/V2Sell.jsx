@@ -166,7 +166,7 @@ export function V2SoldPanel({ onLoaded, refreshKey }) {
       const soldUnits = []
       infos.forEach((info, i) => {
         if (info && Number(info.count) > 0) {
-          soldUnits.push({ id: units[i].id, count: Number(info.count), firstSeller: info.firstSeller, firstSaleTime: Number(info.firstSaleTime) })
+          soldUnits.push({ id: units[i].id, unitNum: i + 1, count: Number(info.count), firstSeller: info.firstSeller, firstSaleTime: Number(info.firstSaleTime) })
         }
       })
       if (soldUnits.length > 0) result.push({ ...p, soldUnits })
@@ -194,7 +194,7 @@ export function V2SoldPanel({ onLoaded, refreshKey }) {
         {p.soldUnits.map((u, i) => (
           <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', borderBottom: '1px solid var(--border)' }}>
             <div>
-              <span className="small">Unit {i + 1}</span>
+              <span className="small">Unit {u.unitNum}</span>
               <span className="muted small" style={{ marginLeft: 8 }}>{short(u.id)} <CopyButton text={u.id} label="Copy unit ID" /></span>
             </div>
             <div className="row" style={{ gap: 6 }}>

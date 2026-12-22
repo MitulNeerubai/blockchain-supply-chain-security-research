@@ -316,12 +316,18 @@ function VerifyV2({ palletId, itemId }) {
 
       const proof = getProof(tree, resolvedItemId)
       const r = await reader().ptv2.verifyItem(palletId, resolvedItemId, proof.level, proof.parentId, proof.proof)
+      let unitNum = null
+      if (proof.level === 3 && tree.units) {
+        const idx = tree.units.findIndex(u => u.id.toLowerCase() === resolvedItemId.toLowerCase())
+        if (idx >= 0) unitNum = idx + 1
+      }
       setState({
         loading: false, err: '', result: {
           valid: r.valid, manufacturer: r.manufacturer, currentOwner: r.currentOwner,
           productName: r.productName, committedAt: Number(r.committedAt),
           soldBefore: r.soldBefore, numSales: Number(r.numSales),
-          level: proof.level, resolvedItemId,
+          level: proof.level, resolvedItemId, unitNum,
+          totalUnits: tree.units?.length || 0,
         },
       })
 
@@ -404,7 +410,7 @@ function VerifyV2({ palletId, itemId }) {
                   <div className="kv-item"><div className="kv-k">Manufacturer</div><div className="kv-v"><CompanyLink address={r.manufacturer}>{d.name(r.manufacturer)}</CompanyLink></div></div>
                   <div className="kv-item"><div className="kv-k">Current owner</div><div className="kv-v"><CompanyLink address={r.currentOwner}>{d.name(r.currentOwner)}</CompanyLink></div></div>
                   <div className="kv-item"><div className="kv-k">Committed</div><div className="kv-v">{fmtDate(r.committedAt)}</div></div>
-                  <div className="kv-item"><div className="kv-k">Item level</div><div className="kv-v">{levelLabel(r.level)}</div></div>
+                  <div className="kv-item"><div className="kv-k">Item level</div><div className="kv-v">{r.unitNum ? `Unit ${r.unitNum} of ${r.totalUnits}` : levelLabel(r.level)}</div></div>
                   <div className="kv-item"><div className="kv-k">Item ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }}>{short(r.resolvedItemId || itemId)} <CopyButton text={r.resolvedItemId || itemId} label="Copy item ID" /></div></div>
                   <div className="kv-item"><div className="kv-k">Pallet ID</div><div className="kv-v" style={{ fontFamily: 'monospace', fontSize: 11, display: 'flex', alignItems: 'center', gap: 6 }}>{short(palletId)} <CopyButton text={palletId} label="Copy pallet ID" /></div></div>
                   <div className="kv-item"><div className="kv-k">Times sold</div><div className="kv-v">{r.numSales}</div></div>
@@ -412,6 +418,11 @@ function VerifyV2({ palletId, itemId }) {
               </Card>
             )}
 
+            {r.valid && !chain && (
+              <Card title="Chain of custody" subtitle="Complete supply chain path verified on-chain">
+                <Loading>Loading chain of custody...</Loading>
+              </Card>
+            )}
             {r.valid && chain && (
               <Card title="Chain of custody" subtitle="Complete supply chain path verified on-chain">
                 {chain.verified ? (

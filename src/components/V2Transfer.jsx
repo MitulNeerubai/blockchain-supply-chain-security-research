@@ -270,7 +270,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
   }, [open, p.palletId, caseRefresh])
 
   const toggleItem = id => setSelectedItems(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
-  const selectAll = () => { if (availableCases) setSelectedItems(availableCases.filter(c => !(c.soldUnits?.length > 0 && c.soldUnits.length === c.totalUnits)).map(c => c.id)) }
+  const selectAll = () => { if (!availableCases) return; const selectable = availableCases.filter(c => !(c.soldUnits?.length > 0 && c.soldUnits.length === c.totalUnits)).map(c => c.id); setSelectedItems(prev => prev.length === selectable.length ? [] : selectable) }
 
   const handleTransfer = () => {
     if (!to || !selectedItems.length) return
@@ -346,7 +346,7 @@ function PalletCard({ p, s, d, partners, onTransfer, busy, onReload }) {
                 <div style={{ marginBottom: deliveredCases?.length ? 16 : 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                     <span style={{ fontSize: 13, fontWeight: 600 }}>Ready to ship ({availableCases.length})</span>
-                    {availableCases.length > 1 && <Button size="sm" variant="ghost" onClick={selectAll}>Select all</Button>}
+                    {availableCases.length > 1 && <Button size="sm" variant="ghost" onClick={selectAll}>{selectedItems.length === availableCases.filter(c => !(c.soldUnits?.length > 0 && c.soldUnits.length === c.totalUnits)).length ? 'Deselect all' : 'Select all'}</Button>}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 6, marginBottom: 8 }}>
                     {availableCases.map(c => {
